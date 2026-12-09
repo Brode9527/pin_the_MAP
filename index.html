@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>臺灣旅遊足跡地圖 - 完整管理版</title>
+  <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.1.2/dist/maplibre-gl.js"></script>
+  <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.1.2/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6.5.0/turf.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Microsoft JhengHei", sans-serif; }
+    body, html { width: 100%; height: 100%; overflow: hidden; background: #e5e7eb; }
+    #map { width: 100%; height: 100%; }
+
+    /* 左上角主控面板 */
+    .panel {
+      position: absolute; top: 16px; left: 16px; z-index: 10;
+      background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(8px);
+      padding: 16px; border-radius: 12px; box-shadow: 0 4px 18px rgba(0,0,0,0.15);
+      width: 310px; max-width: calc(100vw - 32px);
+    }
+    .panel h1 { font-size: 18px; color: #1f2937; margin-bottom: 4px; }
+    .status-msg { font-size: 12px; color: #059669; margin-bottom: 8px; font-weight: bold; min-height: 16px; }
+    .status-msg.error { color: #dc2626; }
+    
+    .stats { font-size: 13px; color: #4b5563; margin-bottom: 6px; display: flex; justify-content: space-between; }
+    .stats strong { color: #dc2626; font-size: 16px; }
+    .progress-bar { width: 100%; height: 7px; background: #e5e7eb; border-radius: 4px; overflow: hidden; margin-bottom: 12px; }
+    .progress-fill { height: 100%; background: #10b981; width: 0%; transition: width 0.3s ease; }
+
+    /* 定位與開啟明細按鈕 */
+    .primary-btns { display: flex; gap: 8px; margin-bottom: 12px; }
+    .gps-btn {
+      flex: 1.4; padding: 9px 8px; border: none; border-radius: 8px;
+      background: linear-gradient(135deg, #2563eb, #1d4ed8); color: white;
+      font-size: 12px; font-weight: bold; cursor: pointer;
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+    }
+    .gps-btn:hover { background: linear-gradient(135deg, #1d4ed8, #1e40af); }
+    .drawer-toggle-btn {
+      flex: 1; padding: 9px 8px; border: 1px solid #d1d5db; border-radius: 8px;
+      background: #ffffff; color: #1f2937; font-size: 12px; font-weight: bold; cursor: pointer;
+    }
+    .drawer-toggle-btn:hover { background: #f9fafb; border-color: #9ca3af; }
+
+    /* 操作模式切換 */
+    .mode-switch { display: flex; background: #f3f4f6; padding: 3px; border-radius: 8px; margin-bottom: 10px; }
+    .mode-btn {
+      flex: 1; padding: 6px 4px; border: none; border-radius: 6px; font-size: 12px;
+      font-weight: 600; cursor: pointer; background: transparent; color: #6b7280; transition: all 0.2s;
+    }
+    .mode-btn.active { background: #ffffff; color: #111827; box-shadow: 0 1px 4px rgba(0,0,0,0.1); }
+
+    /* 調色盤 */
+    .color-label { font-size: 12px; color: #6b7280; margin-bottom: 6px; display: block; }
+    .color-palette { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+    .color-btn {
+      width: 25px; height: 25px; border-radius: 50%; border: 2px solid transparent;
+      cursor: pointer; transition: transform 0.15s;
+    }
+    .color-btn.active { border-color: #111827; transform: scale(1.15); }
+    input[type="color"] { width: 27px; height: 27px; border: none; background: none; cursor: pointer; }
+
+    /* 底部工具列 */
+    .actions { display: flex; gap: 5px; }
+    .btn {
+      flex: 1; padding: 7px 4px; border: none; border-radius: 6px; font-size: 11px;
+      cursor: pointer; background: #f3f4f6; color: #374151; font-weight: 600;
+    }
+    .btn:hover { background: #e5e7eb; }
+    .btn-danger { color: #dc2626; }
+
+    /* 右側統計明細與編修抽屜 (Drawer) */
+    .drawer {
+      position: absolute; top: 16px; right: 16px; bottom: 16px; z-index: 30;
+      width: 360px; max-width: calc(100vw - 32px);
+      background: rgba(255, 255, 255, 0.98); backdrop-filter: blur(10px);
+      border-radius: 14px; box-shadow: 0 8px 30px rgba(0,0,0,0.18);
+      display: flex; flex-direction: column; overflow: hidden;
+      transform: translateX(calc(100% + 24px)); transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .drawer.open { transform: translateX(0); }
+    .drawer-header {
+      padding: 14px 16px; border-bottom: 1px solid #e5e7eb;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .drawer-header h2 { font-size: 16px; color: #111827; }
+    .close-drawer { background: none; border: none; font-size: 20px; color: #6b7280; cursor: pointer; padding: 0 4px; }
+    
+    .drawer-tabs { display: flex; border-bottom: 1px solid #e5e7eb; background: #f9fafb; }
+    .tab-btn {
+      flex: 1; padding: 10px 4px; border: none; background: none; font-size: 12px;
+      font-weight: 600; color: #6b7280; cursor: pointer; border-bottom: 2px solid transparent;
+    }
+    .tab-btn.active { color: #2563eb; border-bottom-color: #2563eb; background: #ffffff; }
+
+    .drawer-filter { padding: 10px 14px; border-bottom: 1px solid #f3f4f6; display: flex; gap: 6px; }
+    .drawer-filter input, .drawer-filter select {
+      padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 12px; outline: none;
+    }
+    .drawer-filter input { flex: 1; }
+
+    .drawer-body { flex: 1; overflow-y: auto; padding: 12px 14px; }
+
+    /* 清單卡片樣式 */
+    .record-card {
+      background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px;
+      padding: 10px 12px; margin-bottom: 8px; transition: border-color 0.15s;
+    }
+    .record-card:hover { border-color: #93c5fd; }
+    .card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+    .card-title { font-size: 14px; font-weight: bold; color: #111827; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+    .card-title:hover { color: #2563eb; text-decoration: underline; }
+    .color-dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+    .card-meta { font-size: 11px; color: #6b7280; margin-bottom: 4px; }
+    .card-note { font-size: 12px; color: #374151; background: #ffffff; padding: 6px 8px; border-radius: 6px; border: 1px solid #f3f4f6; margin-top: 4px; white-space: pre-wrap; }
+    .card-actions { display: flex; gap: 6px; margin-top: 8px; justify-content: flex-end; }
+    .mini-btn {
+      padding: 3px 8px; border: 1px solid #d1d5db; background: #fff; border-radius: 4px;
+      font-size: 11px; cursor: pointer; color: #374151;
+    }
+    .mini-btn:hover { background: #f3f4f6; }
+    .mini-btn.del { color: #dc2626; border-color: #fecaca; }
+
+    /* 縣市進度條卡片 */
+    .county-row { margin-bottom: 10px; cursor: pointer; padding: 6px 8px; border-radius: 6px; }
+    .county-row:hover { background: #f3f4f6; }
+    .county-header { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; font-weight: 600; color: #374151; }
+    .county-bar { width: 100%; height: 6px; background: #e5e7eb; border-radius: 3px; overflow: hidden; }
+    .county-fill { height: 100%; background: #3b82f6; border-radius: 3px; }
+
+    /* 懸停提示 */
+    .tooltip {
+      position: absolute; pointer-events: none; z-index: 20;
+      background: rgba(17, 24, 39, 0.9); color: #fff;
+      padding: 6px 10px; border-radius: 6px; font-size: 13px;
+      display: none; white-space: nowrap;
+    }
+
+    /* 景點新增/編修彈窗 (Modal) */
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 50;
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal {
+      background: white; border-radius: 14px; width: 100%; max-width: 360px;
+      padding: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+    }
+    .modal h2 { font-size: 17px; color: #111827; margin-bottom: 4px; }
+    .modal .sub-info { font-size: 12px; color: #2563eb; font-weight: 600; margin-bottom: 14px; }
+    .form-group { margin-bottom: 12px; }
+    .form-group label { display: block; font-size: 12px; color: #4b5563; margin-bottom: 4px; font-weight: 600; }
+    .form-group input, .form-group textarea {
+      width: 100%; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 8px;
+      font-size: 14px; outline: none;
+    }
+    .form-group input:focus, .form-group textarea:focus { border-color: #2563eb; }
+    .modal-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+    .modal-btns button { padding: 8px 16px; border-radius: 8px; border: none; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .btn-cancel { background: #f3f4f6; color: #4b5563; }
+    .btn-save { background: #2563eb; color: white; }
+
+    .spot-marker { font-size: 22px; cursor: pointer; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.4)); user-select: none; }
+    .gps-pulse {
+      width: 16px; height: 16px; background: #2563eb; border: 3px solid #fff;
+      border-radius: 50%; box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.35);
+    }
+    .zoom-hint {
+      position: absolute; bottom: 24px; left: 16px; z-index: 10;
+      background: rgba(17, 24, 39, 0.75); color: #fff; padding: 6px 12px;
+      border-radius: 20px; font-size: 12px; pointer-events: none;
+    }
+    .empty-state { text-align: center; color: #9ca3af; font-size: 13px; padding: 32px 12px; }
+  </style>
+</head>
+<body>
+
+  <div id="map"></div>
+  <div id="tooltip" class="tooltip"></div>
+  <div id="zoom-hint" class="zoom-hint">🔍 放大地圖（Zoom ≥ 10.5）可顯示景點圖釘</div>
+
+  <!-- 左上角控制面板 -->
+  <div class="panel">
+    <h1>🇹🇼 臺灣旅遊足跡地圖</h1>
+    <div id="status-msg" class="status-msg">正在載入鄉鎮圖資...</div>
+    
+    <div class="stats">
+      <span>鄉鎮：<strong id="visited-count">0</strong> / 368 (<span id="visited-percent">0%</span>)</span>
+      <span>景點：<strong id="spot-count" style="color:#2563eb;">0</strong> 處</span>
+    </div>
+    <div class="progress-bar"><div id="progress-fill" class="progress-fill"></div></div>
+
+    <div class="primary-btns">
+      <button class="gps-btn" onclick="locateCurrentPosition()">📍 定位打卡</button>
+      <button class="drawer-toggle-btn" onclick="toggleDrawer(true)">📊 統計與明細</button>
+    </div>
+
+    <div class="mode-switch">
+      <button class="mode-btn active" id="mode-paint" onclick="setMode('paint')">🎨 鄉鎮填色模式</button>
+      <button class="mode-btn" id="mode-pin" onclick="setMode('pin')">📌 新增景點圖釘</button>
+    </div>
+
+    <span class="color-label" id="palette-label">選擇畫筆顏色（點擊鄉鎮變色）：</span>
+    <div class="color-palette" id="palette">
+      <button class="color-btn active" style="background: #ef4444;" data-color="#ef4444" title="紅色（深度旅遊）"></button>
+      <button class="color-btn" style="background: #8b5cf6;" data-color="#8b5cf6" title="紫色（一日遊）"></button>
+      <button class="color-btn" style="background: #f59e0b;" data-color="#f59e0b" title="橘黃色（美食踩點）"></button>
+      <button class="color-btn" style="background: #3b82f6;" data-color="#3b82f6" title="藍色（路過/出差）"></button>
+      <button class="color-btn" style="background: #10b981;" data-color="#10b981" title="恢復預設綠色（清除）"></button>
+      <input type="color" id="custom-color" value="#ec4899" title="自訂任意顏色" />
+    </div>
+
+    <div class="actions">
+      <button class="btn" onclick="resetView()">全臺視角</button>
+      <button class="btn" onclick="exportData()">📤 匯出</button>
+      <button class="btn" onclick="document.getElementById('import-file').click()">📥 匯入</button>
+      <button class="btn btn-danger" onclick="clearAll()">重置</button>
+      <input type="file" id="import-file" accept=".json" style="display:none" onchange="importData(event)" />
+    </div>
+  </div>
+
+  <!-- 右側統計明細與編修抽屜 -->
+  <div class="drawer" id="stats-drawer">
+    <div class="drawer-header">
+      <h2>📊 足跡統計與明細編修</h2>
+      <button class="close-drawer" onclick="toggleDrawer(false)">✕</button>
+    </div>
+    <div class="drawer-tabs">
+      <button class="tab-btn active" id="tab-towns" onclick="switchTab('towns')">已去鄉鎮 (<span id="tab-town-num">0</span>)</button>
+      <button class="tab-btn" id="tab-spots" onclick="switchTab('spots')">打卡景點 (<span id="tab-spot-num">0</span>)</button>
+      <button class="tab-btn" id="tab-counties" onclick="switchTab('counties')">縣市攻略率</button>
+    </div>
+    <div class="drawer-filter" id="filter-bar">
+      <input type="text" id="search-input" placeholder="搜尋縣市、鄉鎮或景點名稱..." oninput="renderDrawerContent()" />
+      <select id="county-filter" onchange="renderDrawerContent()">
+        <option value="">全部縣市</option>
+      </select>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+  </div>
+
+  <!-- 新增 / 編輯景點打卡彈窗 -->
+  <div class="modal-overlay" id="spot-modal">
+    <div class="modal">
+      <h2 id="modal-title">📌 記錄旅遊景點</h2>
+      <div class="sub-info" id="modal-town-info">所屬區域：判定中...</div>
+      <div class="form-group">
+        <label>景點 / 地標名稱 *</label>
+        <input type="text" id="spot-name" placeholder="例如：日月潭伊達邵碼頭、武嶺..." />
+      </div>
+      <div class="form-group">
+        <label>造訪日期</label>
+        <input type="date" id="spot-date" />
+      </div>
+      <div class="form-group">
+        <label>旅遊心得 / 備註</label>
+        <textarea id="spot-note" rows="3" placeholder="寫下這次出遊的回憶或美食推薦..."></textarea>
+      </div>
+      <div class="modal-btns">
+        <button class="btn-cancel" onclick="closeModal()">取消</button>
+        <button class="btn-save" onclick="saveSpot()">儲存足跡</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DEFAULT_COLOR = '#10b981';
+    const PIN_VISIBLE_ZOOM = 10.5;
+    let selectedColor = '#ef4444';
+    let currentMode = 'paint';
+    let activeTab = 'towns'; // 'towns' | 'spots' | 'counties'
+
+    let visitedRecords = {};
+    let spotRecords = [];
+    let globalGeoJson = null;
+    let townMetaMap = {}; // 儲存每個鄉鎮的中心點座標與縣市歸屬，供明細飛躍使用
+    let countyTotals = {}; // 統計各縣市總鄉鎮數
+    let spotMarkers = [];
+    let gpsMarker = null;
+    let pendingSpotData = null;
+    let editingSpotId = null;
+
+    try {
+      visitedRecords = JSON.parse(localStorage.getItem('tw_footprint_v1') || '{}');
+      spotRecords = JSON.parse(localStorage.getItem('tw_spots_v1') || '[]');
+    } catch (e) {}
+
+    function saveAllStorage() {
+      try {
+        localStorage.setItem('tw_footprint_v1', JSON.stringify(visitedRecords));
+        localStorage.setItem('tw_spots_v1', JSON.stringify(spotRecords));
+      } catch (e) {}
+    }
+
+    const map = new maplibregl.Map({
+      container: 'map',
+      maxZoom: 18,
+      style: {
+        version: 8,
+        sources: {
+          'nlsc-emap': {
+            type: 'raster',
+            tiles: ['https://wmts.nlsc.gov.tw/wmts/EMAP2/default/GoogleMapsCompatible/{z}/{y}/{x}'],
+            tileSize: 256,
+            maxzoom: 18,
+            attribution: '© 內政部國土測繪中心'
+          }
+        },
+        layers: [{ id: 'nlsc-layer', type: 'raster', source: 'nlsc-emap' }]
+      },
+      center: [120.95, 23.75],
+      zoom: 7.5
+    });
+
+    map.addControl(new maplibregl.NavigationControl(), 'bottom-right');
+
+    function resetView() {
+      map.flyTo({ center: [120.95, 23.75], zoom: 7.5, duration: 800 });
+    }
+
+    function setMode(mode) {
+      currentMode = mode;
+      document.getElementById('mode-paint').classList.toggle('active', mode === 'paint');
+      document.getElementById('mode-pin').classList.toggle('active', mode === 'pin');
+      document.getElementById('palette-label').textContent = mode === 'paint'
+        ? '選擇畫筆顏色（點擊鄉鎮變色）：'
+        : '點擊地圖任意處插釘（同時將該區標為此色）：';
+    }
+
+    function toggleDrawer(open) {
+      const drawer = document.getElementById('stats-drawer');
+      if (open) {
+        drawer.classList.add('open');
+        renderDrawerContent();
+      } else {
+        drawer.classList.remove('open');
+      }
+    }
+
+    function switchTab(tab) {
+      activeTab = tab;
+      document.getElementById('tab-towns').classList.toggle('active', tab === 'towns');
+      document.getElementById('tab-spots').classList.toggle('active', tab === 'spots');
+      document.getElementById('tab-counties').classList.toggle('active', tab === 'counties');
+      document.getElementById('filter-bar').style.display = tab === 'counties' ? 'none' : 'flex';
+      renderDrawerContent();
+    }
+
+    function syncColorsToMap() {
+      if (!globalGeoJson || !map.getSource('taiwan-towns')) return;
+      globalGeoJson.features.forEach(f => {
+        const key = f.properties._uniqueKey;
+        f.properties._fillColor = visitedRecords[key] ? visitedRecords[key].color : DEFAULT_COLOR;
+      });
+      map.getSource('taiwan-towns').setData(globalGeoJson);
+      updateStats();
+      if (document.getElementById('stats-drawer').classList.contains('open')) {
+        renderDrawerContent();
+      }
+    }
+
+    map.on('load', async () => {
+      const statusEl = document.getElementById('status-msg');
+      try {
+        const response = await fetch('./taiwan_towns.json');
+        if (!response.ok) throw new Error(`HTTP 錯誤碼: ${response.status}`);
+        const topoData = await response.json();
+
+        const allFeatures = [];
+        Object.keys(topoData.objects).forEach(key => {
+          const fc = topojson.feature(topoData, topoData.objects[key]);
+          if (fc && fc.features) allFeatures.push(...fc.features);
+        });
+
+        const uniqueTownSet = new Set();
+        const countySelect = document.getElementById('county-filter');
+
+        allFeatures.forEach((f, idx) => {
+          const props = f.properties || {};
+          const countyName = props.COUNTYNAME || '其他';
+          const townName = props.TOWNNAME || '';
+          const fullName = `${countyName}${townName}`;
+          const townCode = String(props.TOWNCODE || fullName || (idx + 1));
+
+          if (!uniqueTownSet.has(townCode)) {
+            uniqueTownSet.add(townCode);
+            countyTotals[countyName] = (countyTotals[countyName] || 0) + 1;
+            // 計算鄉鎮質心座標供地圖飛躍使用
+            try {
+              const centerPt = turf.centerOfMass(f).geometry.coordinates;
+              townMetaMap[townCode] = { county: countyName, town: townName, fullName, center: centerPt };
+            } catch (e) {
+              townMetaMap[townCode] = { county: countyName, town: townName, fullName, center: [120.95, 23.75] };
+            }
+          }
+
+          f.properties = {
+            ...props,
+            _uniqueKey: townCode,
+            _fullName: fullName,
+            _fillColor: visitedRecords[townCode] ? visitedRecords[townCode].color : DEFAULT_COLOR
+          };
+        });
+
+        // 填入縣市篩選下拉選單
+        Object.keys(countyTotals).forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = c;
+          opt.textContent = c;
+          countySelect.appendChild(opt);
+        });
+
+        globalGeoJson = { type: 'FeatureCollection', features: allFeatures };
+        statusEl.textContent = `✅ 全臺 ${uniqueTownSet.size} 鄉鎮圖資已就緒`;
+
+        map.addSource('taiwan-towns', { type: 'geojson', data: globalGeoJson });
+
+        map.addLayer({
+          id: 'towns-fill',
+          type: 'fill',
+          source: 'taiwan-towns',
+          paint: {
+            'fill-color': ['get', '_fillColor'],
+            'fill-opacity': ['interpolate', ['linear'], ['zoom'], 8, 0.65, 13, 0.25]
+          }
+        });
+
+        map.addLayer({
+          id: 'towns-line',
+          type: 'line',
+          source: 'taiwan-towns',
+          paint: { 'line-color': '#ffffff', 'line-width': 1 }
+        });
+
+        renderSpotMarkers();
+        updateStats();
+
+        map.on('click', 'towns-fill', (e) => {
+          if (!e.features.length) return;
+          const props = e.features[0].properties;
+          const townCode = props._uniqueKey;
+          const fullName = props._fullName || `區域 #${townCode}`;
+
+          if (currentMode === 'paint') {
+            if (selectedColor === DEFAULT_COLOR) {
+              delete visitedRecords[townCode];
+              statusEl.textContent = `已清除：${fullName}`;
+            } else {
+              visitedRecords[townCode] = {
+                name: fullName,
+                county: props.COUNTYNAME || '',
+                color: selectedColor,
+                updatedAt: new Date().toISOString().split('T')[0]
+              };
+              statusEl.textContent = `🎨 已標記：${fullName}`;
+            }
+            syncColorsToMap();
+            saveAllStorage();
+          } else {
+            openSpotModal({
+              lng: e.lngLat.lng,
+              lat: e.lngLat.lat,
+              townCode: townCode,
+              townName: fullName
+            });
+          }
+        });
+
+        const tooltip = document.getElementById('tooltip');
+        map.on('mousemove', 'towns-fill', (e) => {
+          map.getCanvas().style.cursor = currentMode === 'pin' ? 'crosshair' : 'pointer';
+          if (e.features.length > 0) {
+            const props = e.features[0].properties;
+            const status = visitedRecords[props._uniqueKey] ? '✅ 已造訪' : '未造訪';
+            tooltip.style.display = 'block';
+            tooltip.style.left = `${e.point.x + 12}px`;
+            tooltip.style.top = `${e.point.y + 12}px`;
+            tooltip.textContent = currentMode === 'pin'
+              ? `📌 點擊此處新增景點（${props._fullName}）`
+              : `${props._fullName} (${status})`;
+          }
+        });
+
+        map.on('mouseleave', 'towns-fill', () => {
+          map.getCanvas().style.cursor = '';
+          tooltip.style.display = 'none';
+        });
+
+        map.on('zoom', updateMarkerVisibility);
+
+      } catch (err) {
+        statusEl.className = 'status-msg error';
+        statusEl.textContent = `❌ 載入失敗：${err.message}`;
+      }
+    });
+
+    function findTownByCoord(lng, lat) {
+      if (!globalGeoJson) return null;
+      const pt = turf.point([lng, lat]);
+      for (const feature of globalGeoJson.features) {
+        try {
+          if (turf.booleanPointInPolygon(pt, feature)) {
+            return {
+              townCode: feature.properties._uniqueKey,
+              townName: feature.properties._fullName,
+              county: feature.properties.COUNTYNAME || ''
+            };
+          }
+        } catch (e) {}
+      }
+      return null;
+    }
+
+    function locateCurrentPosition() {
+      const statusEl = document.getElementById('status-msg');
+      if (!navigator.geolocation) {
+        alert('您的瀏覽器不支援 GPS 定位功能');
+        return;
+      }
+
+      statusEl.className = 'status-msg';
+      statusEl.textContent = '📡 正在取得 GPS 衛星定位...';
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lng = pos.coords.longitude;
+          const lat = pos.coords.latitude;
+          const matchedTown = findTownByCoord(lng, lat);
+
+          if (gpsMarker) gpsMarker.remove();
+          const el = document.createElement('div');
+          el.className = 'gps-pulse';
+          gpsMarker = new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(map);
+
+          map.flyTo({ center: [lng, lat], zoom: 13.5, duration: 1200 });
+
+          if (matchedTown) {
+            statusEl.textContent = `📍 目前位於：${matchedTown.townName}`;
+            openSpotModal({
+              lng, lat,
+              townCode: matchedTown.townCode,
+              townName: matchedTown.townName
+            });
+          } else {
+            statusEl.textContent = `📍 已定位 (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+            openSpotModal({ lng, lat, townCode: null, townName: '臺灣周邊海域 / 未分類' });
+          }
+        },
+        () => {
+          statusEl.className = 'status-msg error';
+          statusEl.textContent = `❌ 定位失敗：請確認已允許位置存取權限`;
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    }
+
+    // 開啟新增或編輯景點彈窗
+    function openSpotModal(data, existingSpot = null) {
+      editingSpotId = existingSpot ? existingSpot.id : null;
+      pendingSpotData = existingSpot ? {
+        lng: existingSpot.lng,
+        lat: existingSpot.lat,
+        townCode: existingSpot.townCode,
+        townName: existingSpot.townName
+      } : data;
+
+      document.getElementById('modal-title').textContent = existingSpot ? '✏️ 編輯景點紀錄' : '📌 記錄旅遊景點';
+      document.getElementById('modal-town-info').textContent = `所屬區域：${pendingSpotData.townName}`;
+      document.getElementById('spot-name').value = existingSpot ? existingSpot.name : '';
+      document.getElementById('spot-date').value = existingSpot ? existingSpot.date : new Date().toISOString().split('T')[0];
+      document.getElementById('spot-note').value = existingSpot ? (existingSpot.note || '') : '';
+      document.getElementById('spot-modal').style.display = 'flex';
+      setTimeout(() => document.getElementById('spot-name').focus(), 100);
+    }
+
+    function closeModal() {
+      document.getElementById('spot-modal').style.display = 'none';
+      pendingSpotData = null;
+      editingSpotId = null;
+    }
+
+    function saveSpot() {
+      const name = document.getElementById('spot-name').value.trim();
+      if (!name) {
+        alert('請輸入景點或地標名稱！');
+        return;
+      }
+      const date = document.getElementById('spot-date').value;
+      const note = document.getElementById('spot-note').value.trim();
+
+      if (editingSpotId) {
+        // 更新既有景點
+        const idx = spotRecords.findIndex(s => s.id === editingSpotId);
+        if (idx !== -1) {
+          spotRecords[idx] = { ...spotRecords[idx], name, date, note };
+        }
+        document.getElementById('status-msg').textContent = `✏️ 已更新景點：${name}`;
+      } else {
+        // 新增景點
+        spotRecords.push({
+          id: 'spot_' + Date.now(),
+          name,
+          date,
+          note,
+          lng: pendingSpotData.lng,
+          lat: pendingSpotData.lat,
+          townCode: pendingSpotData.townCode,
+          townName: pendingSpotData.townName
+        });
+
+        if (pendingSpotData.townCode) {
+          const fillColor = selectedColor === DEFAULT_COLOR ? '#ef4444' : selectedColor;
+          const meta = townMetaMap[pendingSpotData.townCode];
+          visitedRecords[pendingSpotData.townCode] = {
+            name: pendingSpotData.townName,
+            county: meta ? meta.county : '',
+            color: fillColor,
+            updatedAt: date
+          };
+          syncColorsToMap();
+        }
+        document.getElementById('status-msg').textContent = `📌 已新增景點：${name}`;
+      }
+
+      saveAllStorage();
+      renderSpotMarkers();
+      updateStats();
+      if (document.getElementById('stats-drawer').classList.contains('open')) {
+        renderDrawerContent();
+      }
+      closeModal();
+    }
+
+    function renderSpotMarkers() {
+      spotMarkers.forEach(m => m.remove());
+      spotMarkers = [];
+
+      spotRecords.forEach(spot => {
+        const el = document.createElement('div');
+        el.className = 'spot-marker';
+        el.textContent = '📍';
+
+        const popupHtml = `
+          <div style="min-width:170px; font-family:sans-serif;">
+            <div style="font-weight:bold; font-size:14px; color:#111827; margin-bottom:2px;">${spot.name}</div>
+            <div style="font-size:11px; color:#2563eb; margin-bottom:4px;">${spot.townName} · ${spot.date || ''}</div>
+            ${spot.note ? `<div style="font-size:12px; color:#4b5563; margin-bottom:8px; white-space:pre-wrap;">${spot.note}</div>` : ''}
+            <div style="display:flex; gap:6px;">
+              <button onclick="editSpotById('${spot.id}')" style="background:#eff6ff; color:#2563eb; border:none; padding:4px 8px; border-radius:4px; font-size:11px; cursor:pointer; font-weight:bold;">編輯</button>
+              <button onclick="deleteSpot('${spot.id}')" style="background:#fee2e2; color:#dc2626; border:none; padding:4px 8px; border-radius:4px; font-size:11px; cursor:pointer; font-weight:bold;">刪除</button>
+            </div>
+          </div>
+        `;
+
+        const popup = new maplibregl.Popup({ offset: 18 }).setHTML(popupHtml);
+        const marker = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+          .setLngLat([spot.lng, spot.lat])
+          .setPopup(popup)
+          .addTo(map);
+
+        spotMarkers.push(marker);
+      });
+
+      updateMarkerVisibility();
+    }
+
+    function editSpotById(spotId) {
+      const spot = spotRecords.find(s => s.id === spotId);
+      if (spot) openSpotModal(null, spot);
+    }
+
+    function updateMarkerVisibility() {
+      const zoom = map.getZoom();
+      const show = zoom >= PIN_VISIBLE_ZOOM;
+      spotMarkers.forEach(m => {
+        m.getElement().style.display = show ? 'block' : 'none';
+      });
+      document.getElementById('zoom-hint').style.display = (spotRecords.length > 0 && !show) ? 'block' : 'none';
+    }
+
+    function deleteSpot(spotId) {
+      if (!confirm('確定要刪除這筆景點紀錄嗎？')) return;
+      spotRecords = spotRecords.filter(s => s.id !== spotId);
+      saveAllStorage();
+      renderSpotMarkers();
+      updateStats();
+      renderDrawerContent();
+    }
+
+    // 渲染右側明細與統計抽屜內容
+    function renderDrawerContent() {
+      const body = document.getElementById('drawer-body');
+      const keyword = document.getElementById('search-input').value.trim().toLowerCase();
+      const selectedCounty = document.getElementById('county-filter').value;
+
+      if (activeTab === 'towns') {
+        const entries = Object.entries(visitedRecords).filter(([code, rec]) => {
+          const meta = townMetaMap[code] || {};
+          const county = rec.county || meta.county || '';
+          const matchCounty = !selectedCounty || county === selectedCounty;
+          const matchKey = !keyword || rec.name.toLowerCase().includes(keyword);
+          return matchCounty && matchKey;
+        });
+
+        if (entries.length === 0) {
+          body.innerHTML = `<div class="empty-state">尚無符合條件的鄉鎮足跡紀錄</div>`;
+          return;
+        }
+
+        body.innerHTML = entries.map(([code, rec]) => `
+          <div class="record-card">
+            <div class="card-top">
+              <div class="card-title" onclick="flyToTown('${code}')">
+                <span class="color-dot" style="background:${rec.color};"></span>
+                ${rec.name}
+              </div>
+              <span style="font-size:11px; color:#9ca3af;">${rec.updatedAt || ''}</span>
+            </div>
+            <div class="card-actions">
+              <input type="color" value="${rec.color}" title="修改此鄉鎮顏色" onchange="changeTownColor('${code}', this.value)" style="width:22px; height:22px;" />
+              <button class="mini-btn" onclick="flyToTown('${code}')">定位查看</button>
+              <button class="mini-btn del" onclick="removeTown('${code}')">移除</button>
+            </div>
+          </div>
+        `).join('');
+
+      } else if (activeTab === 'spots') {
+        const filteredSpots = spotRecords.filter(s => {
+          const matchCounty = !selectedCounty || s.townName.startsWith(selectedCounty);
+          const matchKey = !keyword || s.name.toLowerCase().includes(keyword) || s.townName.toLowerCase().includes(keyword) || (s.note && s.note.toLowerCase().includes(keyword));
+          return matchCounty && matchKey;
+        }).slice().reverse(); // 最新打卡排在最前面
+
+        if (filteredSpots.length === 0) {
+          body.innerHTML = `<div class="empty-state">尚無符合條件的景點打卡紀錄</div>`;
+          return;
+        }
+
+        body.innerHTML = filteredSpots.map(s => `
+          <div class="record-card">
+            <div class="card-top">
+              <div class="card-title" onclick="flyToSpot(${s.lng}, ${s.lat})">📍 ${s.name}</div>
+              <span style="font-size:11px; color:#6b7280;">${s.date || ''}</span>
+            </div>
+            <div class="card-meta">${s.townName}</div>
+            ${s.note ? `<div class="card-note">${s.note}</div>` : ''}
+            <div class="card-actions">
+              <button class="mini-btn" onclick="flyToSpot(${s.lng}, ${s.lat})">飛躍定位</button>
+              <button class="mini-btn" onclick="editSpotById('${s.id}')">✏️ 編輯</button>
+              <button class="mini-btn del" onclick="deleteSpot('${s.id}')">刪除</button>
+            </div>
+          </div>
+        `).join('');
+
+      } else if (activeTab === 'counties') {
+        // 計算各縣市已征服數量
+        const countyVisited = {};
+        Object.keys(visitedRecords).forEach(code => {
+          const c = visitedRecords[code].county || (townMetaMap[code] && townMetaMap[code].county) || '其他';
+          countyVisited[c] = (countyVisited[c] || 0) + 1;
+        });
+
+        const sortedCounties = Object.entries(countyTotals).sort((a, b) => {
+          const pctA = (countyVisited[a[0]] || 0) / a[1];
+          const pctB = (countyVisited[b[0]] || 0) / b[1];
+          return pctB - pctA;
+        });
+
+        body.innerHTML = sortedCounties.map(([county, total]) => {
+          const done = countyVisited[county] || 0;
+          const pct = ((done / total) * 100).toFixed(0);
+          return `
+            <div class="county-row" onclick="filterByCounty('${county}')">
+              <div class="county-header">
+                <span>${county}</span>
+                <span>${done} / ${total} (${pct}%)</span>
+              </div>
+              <div class="county-bar"><div class="county-fill" style="width:${pct}%; background:${pct == 100 ? '#10b981' : '#3b82f6'};"></div></div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    function flyToTown(code) {
+      const meta = townMetaMap[code];
+      if (meta && meta.center) {
+        map.flyTo({ center: meta.center, zoom: 11.5, duration: 1000 });
+      }
+    }
+
+    function flyToSpot(lng, lat) {
+      map.flyTo({ center: [lng, lat], zoom: 14.5, duration: 1000 });
+    }
+
+    function filterByCounty(county) {
+      document.getElementById('county-filter').value = county;
+      switchTab('towns');
+    }
+
+    function changeTownColor(code, newColor) {
+      if (visitedRecords[code]) {
+        visitedRecords[code].color = newColor;
+        saveAllStorage();
+        syncColorsToMap();
+      }
+    }
+
+    function removeTown(code) {
+      delete visitedRecords[code];
+      saveAllStorage();
+      syncColorsToMap();
+    }
+
+    // 調色盤切換
+    document.querySelectorAll('.color-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        selectedColor = btn.dataset.color;
+      });
+    });
+
+    document.getElementById('custom-color').addEventListener('input', (e) => {
+      document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
+      selectedColor = e.target.value;
+    });
+
+    function updateStats() {
+      const count = Object.keys(visitedRecords).length;
+      const percent = ((count / 368) * 100).toFixed(1);
+      document.getElementById('visited-count').textContent = count;
+      document.getElementById('visited-percent').textContent = `${percent}%`;
+      document.getElementById('progress-fill').style.width = `${percent}%`;
+      document.getElementById('spot-count').textContent = spotRecords.length;
+      document.getElementById('tab-town-num').textContent = count;
+      document.getElementById('tab-spot-num').textContent = spotRecords.length;
+    }
+
+    function exportData() {
+      const backup = {
+        version: '1.0',
+        exportedAt: new Date().toISOString(),
+        towns: visitedRecords,
+        spots: spotRecords
+      };
+      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(backup, null, 2));
+      const a = document.createElement('a');
+      a.setAttribute("href", dataStr);
+      a.setAttribute("download", `台灣完整足跡備份_${new Date().toISOString().split('T')[0]}.json`);
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    function importData(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (parsed.towns || parsed.spots) {
+            visitedRecords = parsed.towns || {};
+            spotRecords = parsed.spots || [];
+          } else {
+            // 相容第 3 階段的舊版備份格式
+            visitedRecords = parsed;
+          }
+          saveAllStorage();
+          syncColorsToMap();
+          renderSpotMarkers();
+          alert('✅ 備份檔案還原成功！');
+        } catch (err) {
+          alert('❌ 匯入失敗：檔案格式不正確');
+        }
+        event.target.value = '';
+      };
+      reader.readAsText(file);
+    }
+
+    function clearAll() {
+      if (!confirm('確定要清除所有「鄉鎮著色」與「景點圖釘」紀錄嗎？')) return;
+      visitedRecords = {};
+      spotRecords = [];
+      saveAllStorage();
+      syncColorsToMap();
+      renderSpotMarkers();
+    }
+  </script>
+</body>
+</html>
