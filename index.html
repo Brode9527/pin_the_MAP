@@ -3,11 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>臺灣旅遊足跡地圖 - RPG 探索安全完整版</title>
+  <title>臺灣旅遊足跡地圖 - 照片 EXIF 自動打卡版</title>
   <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.1.2/dist/maplibre-gl.js"></script>
   <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.1.2/dist/maplibre-gl.css" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6.5.0/turf.min.js"></script>
+  <!-- 載入 exifr 用於純前端毫秒級讀取照片 GPS 經緯度與拍攝時間 -->
+  <script src="https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/full.umd.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Microsoft JhengHei", sans-serif; }
     body, html { width: 100%; height: 100%; overflow: hidden; background: #0f172a; }
@@ -21,6 +23,7 @@
       border-radius: 30px; box-shadow: 0 10px 25px rgba(0,0,0,0.4);
       font-size: 14px; font-weight: bold; display: flex; align-items: center; gap: 8px;
       transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); pointer-events: none;
+      max-width: 90vw; text-align: center;
     }
     .rpg-toast.show { transform: translateX(-50%) translateY(0); }
 
@@ -39,7 +42,7 @@
       position: absolute; top: 16px; left: 16px; z-index: 10;
       background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(8px);
       padding: 15px; border-radius: 12px; box-shadow: 0 4px 18px rgba(0,0,0,0.2);
-      width: 325px; max-width: calc(100vw - 32px);
+      width: 330px; max-width: calc(100vw - 32px);
       transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s;
     }
     .panel.collapsed {
@@ -94,19 +97,26 @@
     .progress-bar { width: 100%; height: 6px; background: #e5e7eb; border-radius: 4px; overflow: hidden; margin-bottom: 10px; }
     .progress-fill { height: 100%; background: linear-gradient(90deg, #10b981, #f59e0b); width: 0%; transition: width 0.3s ease; }
 
-    .primary-btns { display: flex; gap: 6px; margin-bottom: 10px; }
+    /* 主要快捷動作列（定位打卡 / 照片自動打卡 / 統計明細） */
+    .primary-btns { display: flex; gap: 5px; margin-bottom: 10px; }
     .gps-btn {
-      flex: 1.4; padding: 8px 6px; border: none; border-radius: 8px;
+      flex: 1.15; padding: 8px 4px; border: none; border-radius: 8px;
       background: linear-gradient(135deg, #2563eb, #1d4ed8); color: white;
-      font-size: 12px; font-weight: bold; cursor: pointer;
+      font-size: 11.5px; font-weight: bold; cursor: pointer;
     }
     .gps-btn.instant {
       background: linear-gradient(135deg, #f59e0b, #d97706);
       box-shadow: 0 2px 8px rgba(245, 158, 11, 0.35);
     }
+    .photo-checkin-btn {
+      flex: 1.15; padding: 8px 4px; border: none; border-radius: 8px;
+      background: linear-gradient(135deg, #059669, #047857); color: white;
+      font-size: 11.5px; font-weight: bold; cursor: pointer;
+    }
+    .photo-checkin-btn:hover { background: linear-gradient(135deg, #047857, #065f46); }
     .drawer-toggle-btn {
-      flex: 1; padding: 8px 6px; border: 1px solid #d1d5db; border-radius: 8px;
-      background: #ffffff; color: #1f2937; font-size: 12px; font-weight: bold; cursor: pointer;
+      flex: 0.9; padding: 8px 4px; border: 1px solid #d1d5db; border-radius: 8px;
+      background: #ffffff; color: #1f2937; font-size: 11.5px; font-weight: bold; cursor: pointer;
     }
     .drawer-toggle-btn:hover { background: #f9fafb; }
 
@@ -245,6 +255,12 @@
     .poi-chip:hover { background: #0284c7; color: #ffffff; }
     .poi-chip.selected { background: #2563eb; color: #ffffff; font-weight: bold; }
 
+    .exif-banner {
+      background: #ecfdf5; border: 1px solid #6ee7b7; color: #065f46;
+      padding: 8px 10px; border-radius: 8px; font-size: 11.5px; margin-bottom: 10px;
+      display: none; justify-content: space-between; align-items: center; gap: 6px;
+    }
+
     .form-group { margin-bottom: 12px; }
     .form-group label { display: block; font-size: 12px; color: #4b5563; margin-bottom: 4px; font-weight: 600; }
     .form-group input[type="text"], .form-group input[type="date"], .form-group input[type="number"], .form-group input[type="password"], .form-group select, .form-group textarea {
@@ -295,6 +311,17 @@
       border-radius: 20px; font-size: 12px; pointer-events: none;
     }
     .empty-state { text-align: center; color: #9ca3af; font-size: 13px; padding: 32px 12px; }
+
+    /* 批次匯入報告列表 */
+    .batch-summary-list {
+      max-height: 240px; overflow-y: auto; border: 1px solid #e5e7eb;
+      border-radius: 8px; padding: 8px; background: #f8fafc; margin-top: 8px;
+    }
+    .batch-item {
+      font-size: 12px; padding: 6px 8px; border-bottom: 1px solid #e2e8f0;
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    }
+    .batch-item:last-child { border-bottom: none; }
   </style>
 </head>
 <body>
@@ -337,9 +364,12 @@
     </div>
     <div class="progress-bar"><div id="progress-fill" class="progress-fill"></div></div>
 
+    <!-- 快捷動作列：GPS 定位打卡 / 照片 EXIF 自動轉打卡 / 統計明細 -->
     <div class="primary-btns">
       <button class="gps-btn" id="main-gps-btn" onclick="locateCurrentPosition()">📍 定位打卡</button>
-      <button class="drawer-toggle-btn" onclick="toggleDrawer(true)">📊 統計與明細</button>
+      <button class="photo-checkin-btn" onclick="document.getElementById('batch-photo-input').click()" title="選取相簿照片，自動讀取 GPS 與拍攝時間轉成打卡紀錄">📷 照片打卡</button>
+      <button class="drawer-toggle-btn" onclick="toggleDrawer(true)">📊 明細</button>
+      <input type="file" id="batch-photo-input" accept="image/*" multiple style="display:none" onchange="handleBatchPhotoCheckin(event)" />
     </div>
 
     <div class="mode-switch">
@@ -401,6 +431,12 @@
       <h2 id="modal-title">📌 標記旅遊景點</h2>
       <div class="sub-info" id="modal-town-info">所屬區域：判定中...</div>
 
+      <!-- 照片 EXIF 偵測提示列 -->
+      <div class="exif-banner" id="modal-exif-banner">
+        <span id="modal-exif-text">📷 已讀取照片拍攝資訊</span>
+        <button type="button" class="mini-btn" id="apply-exif-gps-btn" style="display:none; color:#059669; border-color:#34d399;" onclick="applyPhotoGpsToModal()">套用照片座標</button>
+      </div>
+
       <div class="nearby-box" id="nearby-section">
         <div class="nearby-title">
           <span>✨ 附近地標建議（點擊帶入）：</span>
@@ -428,7 +464,7 @@
         <textarea id="spot-note" rows="2" placeholder="寫下這次出遊的回憶或美食推薦..."></textarea>
       </div>
       <div class="form-group">
-        <label>📷 旅遊照片（選填，系統自動壓縮儲存）</label>
+        <label>📷 旅遊照片（選填，可自動讀取拍攝日期與 GPS 座標）</label>
         <input type="file" id="spot-photo-input" accept="image/*" onchange="handlePhotoUpload(event)" style="font-size:12px;" />
         <div class="photo-preview-wrap" id="photo-preview-wrap">
           <img id="spot-photo-preview" src="" alt="照片預覽" />
@@ -443,19 +479,29 @@
     </div>
   </div>
 
+  <!-- 批次照片匯入結果彈窗 -->
+  <div class="modal-overlay" id="batch-result-modal">
+    <div class="modal">
+      <h2>📷 照片轉打卡紀錄報告</h2>
+      <div class="sub-info" id="batch-summary-subtitle">處理完成</div>
+      <div class="batch-summary-list" id="batch-summary-list"></div>
+      <div class="modal-btns">
+        <button class="btn-save" onclick="closeBatchResultModal()">確定</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 系統設置彈窗 (⚙️ 齒輪) -->
   <div class="modal-overlay" id="settings-modal">
     <div class="modal">
       <h2>⚙️ 系統與 RPG 迷霧設置</h2>
       <div class="sub-info">自訂戰爭迷霧、一鍵打卡與安全保護機制</div>
 
-      <!-- 一鍵定位打卡開關 -->
       <label class="checkbox-row">
         <input type="checkbox" id="setting-instant-checkin" onchange="applySettings()" />
         <span>⚡ 啟用「一鍵定位快速打卡」模式（按下定位直接解鎖並標記當下景點，免填表單）</span>
       </label>
 
-      <!-- RPG 戰爭迷霧設置 -->
       <div class="setting-section" style="border-top:none; padding-top:0; margin-top:0;">
         <h3>🌫️ 未探索城鎮「戰爭迷霧」設定</h3>
         <div style="display:flex; gap:8px; margin-bottom:10px;">
@@ -492,7 +538,6 @@
         </div>
       </div>
 
-      <!-- 密碼變更與雙重救援機制（驗證舊密碼 + 生物辨識 / 救援密鑰） -->
       <div class="setting-section">
         <h3>🔐 密碼變更與救援設定（預設密碼：0000）</h3>
         <div style="display:flex; flex-direction:column; gap:6px; margin-top:6px;">
@@ -559,7 +604,6 @@
       } catch (e) {}
     }
 
-    // 初始化時確保產生一組專屬 12 碼救援密鑰
     if (!appSettings.recoveryKey) {
       appSettings.recoveryKey = 'TW-' + Math.random().toString(36).substring(2, 6).toUpperCase() + '-' + Math.random().toString(36).substring(2, 6).toUpperCase();
       saveSettingsStorage();
@@ -580,6 +624,7 @@
     let pendingSpotData = null;
     let editingSpotId = null;
     let currentPhotoBase64 = '';
+    let detectedPhotoExif = null; // 暫存彈窗內上傳照片的 EXIF GPS
 
     try {
       visitedRecords = JSON.parse(localStorage.getItem('tw_footprint_v1') || '{}');
@@ -590,8 +635,10 @@
       try {
         localStorage.setItem('tw_footprint_v1', JSON.stringify(visitedRecords));
         localStorage.setItem('tw_spots_v1', JSON.stringify(spotRecords));
+        return true;
       } catch (e) {
         alert('⚠️ 瀏覽器本地儲存空間已滿（可能是照片過多），請先「匯出備份」並刪除部分舊照片！');
+        return false;
       }
     }
 
@@ -620,7 +667,6 @@
       return `#${[nr, ng, nb].map(x => x.toString(16).padStart(2, '0')).join('')}`;
     }
 
-    // 鄉鎮打卡每 3 次跳一階；景點打卡每 2 次跳一階
     function calculateTownLevel(townCode) {
       const rec = visitedRecords[townCode];
       if (!rec) return { level: 0, townCount: 0, spotVisitsTotal: 0 };
@@ -650,7 +696,7 @@
       el.textContent = msg;
       el.classList.add('show');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 3400);
     }
 
     function updateHatchPattern() {
@@ -854,7 +900,7 @@
         });
 
         globalGeoJson = { type: 'FeatureCollection', features: allFeatures };
-        statusEl.textContent = `✅ 全臺 ${uniqueTownSet.size} 區迷霧已就緒，點擊解鎖版圖！`;
+        statusEl.textContent = `✅ 全臺 ${uniqueTownSet.size} 區迷霧已就緒，點擊或上傳照片解鎖！`;
 
         map.addSource('taiwan-towns', { type: 'geojson', data: globalGeoJson });
 
@@ -979,6 +1025,173 @@
         statusEl.textContent = `❌ 載入失敗：${err.message}`;
       }
     });
+
+    // --- 照片 EXIF 讀取與壓縮共用引擎 ---
+    async function extractPhotoExif(file) {
+      let lat = null, lng = null, dateStr = null;
+      try {
+        if (window.exifr) {
+          const gps = await exifr.gps(file).catch(() => null);
+          if (gps && typeof gps.latitude === 'number' && typeof gps.longitude === 'number') {
+            lat = gps.latitude;
+            lng = gps.longitude;
+          }
+          const meta = await exifr.parse(file, ['DateTimeOriginal', 'CreateDate', 'ModifyDate']).catch(() => null);
+          const rawDate = meta && (meta.DateTimeOriginal || meta.CreateDate || meta.ModifyDate);
+          if (rawDate instanceof Date && !isNaN(rawDate)) {
+            const yyyy = rawDate.getFullYear();
+            const mm = String(rawDate.getMonth() + 1).padStart(2, '0');
+            const dd = String(rawDate.getDate()).padStart(2, '0');
+            dateStr = `${yyyy}-${mm}-${dd}`;
+          }
+        }
+      } catch (e) {}
+
+      // 若無 EXIF 拍攝時間，退而求其次採用檔案最後修改日期
+      if (!dateStr && file.lastModified) {
+        const d = new Date(file.lastModified);
+        dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+      return { lat, lng, dateStr };
+    }
+
+    function compressImageFile(file) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const MAX_WIDTH = 800;
+            let width = img.width;
+            let height = img.height;
+            if (width > MAX_WIDTH) {
+              height = Math.round((height * MAX_WIDTH) / width);
+              width = MAX_WIDTH;
+            }
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, width, height);
+            resolve(canvas.toDataURL('image/jpeg', 0.72));
+          };
+          img.onerror = () => resolve('');
+          img.src = e.target.result;
+        };
+        reader.onerror = () => resolve('');
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // --- 批次上傳照片自動轉打卡紀錄 ---
+    async function handleBatchPhotoCheckin(event) {
+      const files = Array.from(event.target.files || []);
+      if (files.length === 0) return;
+
+      const statusEl = document.getElementById('status-msg');
+      statusEl.className = 'status-msg';
+      statusEl.textContent = `📷 正在解析 ${files.length} 張照片的 GPS 與拍攝時間...`;
+
+      const reportItems = [];
+      let successCount = 0;
+      let lastSuccessCoord = null;
+      let fallbackManualPhoto = null;
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        statusEl.textContent = `📷 處理中 (${i + 1}/${files.length})：${file.name}`;
+
+        const exif = await extractPhotoExif(file);
+        const compressedBase64 = await compressImageFile(file);
+
+        if (!compressedBase64) {
+          reportItems.push({ file: file.name, status: '❌ 格式不支援（如 HEIC 請先轉 JPG）', ok: false });
+          continue;
+        }
+
+        if (exif.lat !== null && exif.lng !== null) {
+          const matchedTown = findTownByCoord(exif.lng, exif.lat);
+          const townCode = matchedTown ? matchedTown.townCode : null;
+          const townName = matchedTown ? matchedTown.townName : '臺灣周邊區域';
+
+          // 自動查詢該拍攝座標最近的地標名稱
+          const pois = await queryClosestLandmark(exif.lat, exif.lng);
+          const spotName = (pois.length > 0 && pois[0].dist <= 250)
+            ? pois[0].name
+            : `${townName} 照片足跡`;
+
+          const savedOk = recordOrIncrementSpot({
+            name: spotName,
+            date: exif.dateStr || new Date().toISOString().split('T')[0],
+            visits: 1,
+            note: `📷 照片自動打卡（${file.name}）`,
+            photo: compressedBase64,
+            lng: exif.lng,
+            lat: exif.lat,
+            townCode,
+            townName
+          }, true); // silent = true，批次結束後統一提示
+
+          if (!savedOk) {
+            reportItems.push({ file: file.name, status: '⚠️ 儲存空間已滿，停止後續匯入', ok: false });
+            break;
+          }
+
+          successCount++;
+          lastSuccessCoord = [exif.lng, exif.lat];
+          reportItems.push({
+            file: file.name,
+            status: `✅ ${townName} · ${spotName} (${exif.dateStr || '今日'})`,
+            ok: true
+          });
+        } else {
+          // 無 GPS 資訊的照片
+          reportItems.push({
+            file: file.name,
+            status: `⚠️ 無 GPS 定位資訊（LINE 轉傳或相機未開定位）`,
+            ok: false
+          });
+          if (!fallbackManualPhoto) {
+            fallbackManualPhoto = { base64: compressedBase64, dateStr: exif.dateStr, fileName: file.name };
+          }
+        }
+      }
+
+      event.target.value = '';
+      statusEl.textContent = `📷 照片匯入完成：成功自動打卡 ${successCount} / ${files.length} 張`;
+
+      if (lastSuccessCoord) {
+        map.flyTo({ center: lastSuccessCoord, zoom: 13.5, duration: 1200 });
+      }
+
+      // 若僅上傳 1 張且無 GPS，直接開啟手動補登視窗並預填該照片與日期
+      if (files.length === 1 && successCount === 0 && fallbackManualPhoto) {
+        const center = map.getCenter();
+        const matchedTown = findTownByCoord(center.lng, center.lat);
+        openSpotModal({
+          lng: center.lng,
+          lat: center.lat,
+          townCode: matchedTown ? matchedTown.townCode : null,
+          townName: matchedTown ? matchedTown.townName : '請點擊地圖選擇區域'
+        }, null, '', fallbackManualPhoto);
+        showRpgToast('⚠️ 此照片不含 GPS 座標，請手動指定景點名稱與位置');
+        return;
+      }
+
+      // 顯示批次匯入報告
+      document.getElementById('batch-summary-subtitle').textContent = `成功自動轉換 ${successCount} 筆足跡，略過 ${files.length - successCount} 筆無 GPS 照片`;
+      document.getElementById('batch-summary-list').innerHTML = reportItems.map(item => `
+        <div class="batch-item">
+          <span style="font-weight:bold; color:#1f2937; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:135px;" title="${item.file}">${item.file}</span>
+          <span style="color:${item.ok ? '#059669' : '#d97706'}; font-size:11px; text-align:right;">${item.status}</span>
+        </div>
+      `).join('');
+      document.getElementById('batch-result-modal').style.display = 'flex';
+    }
+
+    function closeBatchResultModal() {
+      document.getElementById('batch-result-modal').style.display = 'none';
+    }
 
     // --- 地點搜尋直接定位 ---
     let searchTimer = null;
@@ -1261,7 +1474,7 @@
       );
     }
 
-    function recordOrIncrementSpot(spotInput) {
+    function recordOrIncrementSpot(spotInput, silent = false) {
       const isNewTown = spotInput.townCode && !visitedRecords[spotInput.townCode];
       const prevTownLv = isNewTown ? 0 : (spotInput.townCode ? calculateTownLevel(spotInput.townCode).level : 0);
 
@@ -1281,7 +1494,7 @@
         };
       } else {
         spotRecords.push({
-          id: 'spot_' + Date.now(),
+          id: 'spot_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
           name: spotInput.name,
           date: spotInput.date,
           visits: currentSpotVisits,
@@ -1309,61 +1522,97 @@
           updatedAt: spotInput.date
         };
 
-        const newTownInfo = calculateTownLevel(spotInput.townCode);
-        const spotLv = Math.min(5, Math.ceil(currentSpotVisits / 2));
-        if (isNewTown) {
-          showRpgToast(`⚔️ 解鎖新區域【${spotInput.townName}】並標記「${spotInput.name}」(Lv.${spotLv})`);
-        } else if (newTownInfo.level > prevTownLv) {
-          showRpgToast(`⬆️ 區域升級！【${spotInput.townName}】晉升至 Lv.${newTownInfo.level}`);
-        } else {
-          showRpgToast(`📌 已打卡【${spotInput.name}】（累計 ${currentSpotVisits} 次 · 景點 Lv.${spotLv}）`);
+        if (!silent) {
+          const newTownInfo = calculateTownLevel(spotInput.townCode);
+          const spotLv = Math.min(5, Math.ceil(currentSpotVisits / 2));
+          if (isNewTown) {
+            showRpgToast(`⚔️ 解鎖新區域【${spotInput.townName}】並標記「${spotInput.name}」(Lv.${spotLv})`);
+          } else if (newTownInfo.level > prevTownLv) {
+            showRpgToast(`⬆️ 區域升級！【${spotInput.townName}】晉升至 Lv.${newTownInfo.level}`);
+          } else {
+            showRpgToast(`📌 已打卡【${spotInput.name}】（累計 ${currentSpotVisits} 次 · 景點 Lv.${spotLv}）`);
+          }
         }
-
         syncColorsToMap();
       }
 
-      saveAllStorage();
+      const saved = saveAllStorage();
       renderSpotMarkers();
       updateStats();
-      document.getElementById('status-msg').textContent = `📌 已記錄：${spotInput.name}（造訪 ${currentSpotVisits} 次）`;
+      if (!silent) {
+        document.getElementById('status-msg').textContent = `📌 已記錄：${spotInput.name}（造訪 ${currentSpotVisits} 次）`;
+      }
       if (document.getElementById('stats-drawer').classList.contains('open')) {
         renderDrawerContent();
       }
+      return saved;
     }
 
-    // --- 照片上傳與壓縮 ---
-    function handlePhotoUpload(event) {
+    // --- 單張照片上傳（於彈窗內自動讀取 EXIF 日期與 GPS 座標） ---
+    async function handlePhotoUpload(event) {
       const file = event.target.files[0];
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const img = new Image();
-        img.onload = () => {
-          const canvas = document.createElement('canvas');
-          const MAX_WIDTH = 800;
-          let width = img.width;
-          let height = img.height;
-          if (width > MAX_WIDTH) {
-            height = Math.round((height * MAX_WIDTH) / width);
-            width = MAX_WIDTH;
-          }
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, width, height);
-          currentPhotoBase64 = canvas.toDataURL('image/jpeg', 0.72);
-          document.getElementById('spot-photo-preview').src = currentPhotoBase64;
-          document.getElementById('photo-preview-wrap').style.display = 'block';
-        };
-        img.src = e.target.result;
-      };
-      reader.readAsDataURL(file);
+
+      const exif = await extractPhotoExif(file);
+      const compressed = await compressImageFile(file);
+      if (!compressed) {
+        alert('無法讀取此圖片格式（若為 iPhone HEIC 檔請轉為 JPG 後再試）。');
+        return;
+      }
+
+      currentPhotoBase64 = compressed;
+      document.getElementById('spot-photo-preview').src = currentPhotoBase64;
+      document.getElementById('photo-preview-wrap').style.display = 'block';
+
+      const banner = document.getElementById('modal-exif-banner');
+      const bannerText = document.getElementById('modal-exif-text');
+      const applyGpsBtn = document.getElementById('apply-exif-gps-btn');
+
+      if (exif.dateStr) {
+        document.getElementById('spot-date').value = exif.dateStr;
+      }
+
+      if (exif.lat !== null && exif.lng !== null) {
+        detectedPhotoExif = exif;
+        const matchedTown = findTownByCoord(exif.lng, exif.lat);
+        const townLabel = matchedTown ? matchedTown.townName : `${exif.lat.toFixed(4)}, ${exif.lng.toFixed(4)}`;
+        bannerText.textContent = `📷 偵測到拍攝地點：${townLabel}${exif.dateStr ? ` (${exif.dateStr})` : ''}`;
+        applyGpsBtn.style.display = 'inline-block';
+        banner.style.display = 'flex';
+      } else if (exif.dateStr) {
+        detectedPhotoExif = null;
+        bannerText.textContent = `📷 已自動套用照片拍攝日期：${exif.dateStr}（此照片無 GPS 座標）`;
+        applyGpsBtn.style.display = 'none';
+        banner.style.display = 'flex';
+      } else {
+        detectedPhotoExif = null;
+        banner.style.display = 'none';
+      }
+    }
+
+    function applyPhotoGpsToModal() {
+      if (!detectedPhotoExif || !pendingSpotData) return;
+      const { lat, lng } = detectedPhotoExif;
+      const matchedTown = findTownByCoord(lng, lat);
+      pendingSpotData.lat = lat;
+      pendingSpotData.lng = lng;
+      pendingSpotData.townCode = matchedTown ? matchedTown.townCode : null;
+      pendingSpotData.townName = matchedTown ? matchedTown.townName : '臺灣周邊區域';
+
+      document.getElementById('modal-town-info').textContent = `已套用照片拍攝區域：${pendingSpotData.townName}`;
+      document.getElementById('apply-exif-gps-btn').style.display = 'none';
+      document.getElementById('modal-exif-text').textContent = `✅ 已將圖釘定位至照片拍攝處，正在搜尋附近地標...`;
+      map.flyTo({ center: [lng, lat], zoom: 14.5, duration: 900 });
+      document.getElementById('nearby-section').style.display = 'block';
+      fetchNearbyPOIs(lat, lng);
     }
 
     function removeUploadedPhoto() {
       currentPhotoBase64 = '';
+      detectedPhotoExif = null;
       document.getElementById('spot-photo-input').value = '';
       document.getElementById('photo-preview-wrap').style.display = 'none';
+      document.getElementById('modal-exif-banner').style.display = 'none';
     }
 
     function viewFullPhoto(src) {
@@ -1371,8 +1620,9 @@
       document.getElementById('photo-lightbox').style.display = 'flex';
     }
 
-    function openSpotModal(data, existingSpot = null, presetName = '') {
+    function openSpotModal(data, existingSpot = null, presetName = '', fallbackPhoto = null) {
       editingSpotId = existingSpot ? existingSpot.id : null;
+      detectedPhotoExif = null;
       pendingSpotData = existingSpot ? {
         lng: existingSpot.lng,
         lat: existingSpot.lat,
@@ -1383,13 +1633,20 @@
       document.getElementById('modal-title').textContent = existingSpot ? '✏️ 編輯景點紀錄' : '📌 標記旅遊景點';
       document.getElementById('modal-town-info').textContent = `所屬區域：${pendingSpotData.townName}`;
       document.getElementById('spot-name').value = existingSpot ? existingSpot.name : presetName;
-      document.getElementById('spot-date').value = existingSpot ? existingSpot.date : new Date().toISOString().split('T')[0];
+      document.getElementById('spot-date').value = existingSpot
+        ? existingSpot.date
+        : (fallbackPhoto && fallbackPhoto.dateStr ? fallbackPhoto.dateStr : new Date().toISOString().split('T')[0]);
       document.getElementById('spot-visits').value = existingSpot ? (existingSpot.visits || 1) : 1;
       document.getElementById('spot-note').value = existingSpot ? (existingSpot.note || '') : '';
+      document.getElementById('modal-exif-banner').style.display = 'none';
 
       document.getElementById('spot-photo-input').value = '';
       if (existingSpot && existingSpot.photo) {
         currentPhotoBase64 = existingSpot.photo;
+        document.getElementById('spot-photo-preview').src = currentPhotoBase64;
+        document.getElementById('photo-preview-wrap').style.display = 'block';
+      } else if (fallbackPhoto && fallbackPhoto.base64) {
+        currentPhotoBase64 = fallbackPhoto.base64;
         document.getElementById('spot-photo-preview').src = currentPhotoBase64;
         document.getElementById('photo-preview-wrap').style.display = 'block';
       } else {
@@ -1412,6 +1669,7 @@
       pendingSpotData = null;
       editingSpotId = null;
       currentPhotoBase64 = '';
+      detectedPhotoExif = null;
     }
 
     function saveSpot() {
@@ -1664,7 +1922,7 @@
     function updateGpsButtonUI() {
       const btn = document.getElementById('main-gps-btn');
       if (appSettings.instantCheckin) {
-        btn.textContent = '⚡ 一鍵定位打卡';
+        btn.textContent = '⚡ 一鍵打卡';
         btn.classList.add('instant');
       } else {
         btn.textContent = '📍 定位打卡';
@@ -1728,7 +1986,6 @@
       updateMarkerVisibility();
     }
 
-    // 變更密碼：強制先驗證目前密碼
     function updateResetPassword() {
       const oldPwd = document.getElementById('old-reset-pwd').value;
       const newPwd = document.getElementById('new-reset-pwd').value.trim();
@@ -1753,7 +2010,6 @@
       alert(`已複製救援復原碼：${appSettings.recoveryKey}\n請截圖或存放在記事本中，忘記密碼時可用此密鑰重設。`);
     }
 
-    // 綁定裝置生物辨識 (WebAuthn: Face ID / Touch ID / Windows Hello)
     async function bindBiometricAuth() {
       if (!window.PublicKeyCredential) {
         alert('此瀏覽器或目前網址環境不支援生物辨識，請使用「救援復原碼」作為備援。');
@@ -1784,7 +2040,6 @@
       }
     }
 
-    // 忘記密碼救援流程（優先嘗試生物辨識，否則使用救援復原碼）
     async function recoverPasswordFlow() {
       if (appSettings.biometricEnabled && window.PublicKeyCredential) {
         try {
@@ -1800,9 +2055,7 @@
             alert('✅ 密碼已透過生物辨識重設完成！');
           }
           return;
-        } catch (e) {
-          // 生物辨識失敗或取消時，自動降級為救援復原碼驗證
-        }
+        } catch (e) {}
       }
 
       const inputKey = prompt('請輸入您的 12 碼「救援復原碼」（例如 TW-XXXX-XXXX）：');
@@ -1897,7 +2150,7 @@
 
     function exportData() {
       const backup = {
-        version: '3.1',
+        version: '3.2',
         exportedAt: new Date().toISOString(),
         settings: appSettings,
         towns: visitedRecords,
