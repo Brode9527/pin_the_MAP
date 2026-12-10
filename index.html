@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>臺灣旅遊足跡地圖 - 照片 EXIF 自動打卡版</title>
+  <title>臺灣旅遊足跡地圖 - 3D 時光空降回顧版</title>
   <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.1.2/dist/maplibre-gl.js"></script>
   <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.1.2/dist/maplibre-gl.css" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
@@ -42,7 +42,7 @@
       font-size: 13px; font-weight: bold; color: #1f2937; cursor: pointer; display: none; align-items: center; gap: 6px;
     }
     .panel {
-      position: absolute; top: max(16px, env(safe-area-inset-top)); left: 16px; z-index: 10; width: 332px; max-width: calc(100vw - 32px);
+      position: absolute; top: max(16px, env(safe-area-inset-top)); left: 16px; z-index: 10; width: 334px; max-width: calc(100vw - 32px);
       background: var(--bg-glass); backdrop-filter: blur(8px); padding: 14px; border-radius: 12px;
       box-shadow: 0 4px 18px rgba(0,0,0,0.22); transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s;
     }
@@ -86,13 +86,19 @@
     .btn { flex: 1; padding: 6px 4px; border: none; border-radius: 6px; font-size: 11px; cursor: pointer; background: #f3f4f6; color: #374151; font-weight: 600; }
     .btn:hover, .drawer-toggle-btn:hover { background: var(--border-light); }
 
-    /* 軌跡控制列 */
+    /* 軌跡與時光回顧控制列 */
     .route-bar {
-      display: flex; align-items: center; gap: 6px; background: #eff6ff; border: 1px solid #bfdbfe;
-      padding: 6px 8px; border-radius: 8px; margin-bottom: 8px; font-size: 11px; color: #1e40af;
+      display: flex; align-items: center; gap: 5px; background: #eff6ff; border: 1px solid #bfdbfe;
+      padding: 5px 7px; border-radius: 8px; margin-bottom: 8px; font-size: 11px; color: #1e40af;
     }
-    .route-bar label { display: flex; align-items: center; gap: 4px; font-weight: bold; cursor: pointer; flex: 1; }
-    .route-bar select { padding: 2px 4px; border: 1px solid #93c5fd; border-radius: 5px; font-size: 11px; background: #fff; color: #1e3a8a; outline: none; }
+    .route-bar label { display: flex; align-items: center; gap: 4px; font-weight: bold; cursor: pointer; flex: 1; white-space: nowrap; }
+    .route-bar select { padding: 2px 4px; border: 1px solid #93c5fd; border-radius: 5px; font-size: 11px; background: #fff; color: #1e3a8a; outline: none; max-width: 82px; }
+    .replay-launch-btn {
+      background: linear-gradient(135deg, #7c3aed, #5b21b6); color: #fff; border: none; border-radius: 6px;
+      padding: 4px 8px; font-size: 11px; font-weight: bold; cursor: pointer; white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(124, 58, 237, 0.3);
+    }
+    .replay-launch-btn:hover { filter: brightness(1.08); }
 
     /* 模式與色盤 */
     .mode-switch { display: flex; background: #f3f4f6; padding: 3px; border-radius: 8px; margin-bottom: 8px; }
@@ -212,6 +218,99 @@
     .lightbox-nav { position: fixed; bottom: 28px; display: flex; gap: 14px; align-items: center; background: rgba(15,23,42,0.85); color: #fff; padding: 8px 16px; border-radius: 24px; font-size: 13px; }
     .lightbox-nav button { background: #334155; color: #fff; border: none; padding: 4px 12px; border-radius: 14px; cursor: pointer; font-weight: bold; }
 
+    /* === 3D 時光空降回顧模式專屬樣式 === */
+    .preset-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+    .preset-chip {
+      background: #f3f4f6; border: 1px solid var(--border-mid); border-radius: 16px;
+      padding: 5px 11px; font-size: 12px; font-weight: 600; color: #374151; cursor: pointer;
+    }
+    .preset-chip:hover { background: #ede9fe; border-color: #8b5cf6; color: #5b21b6; }
+
+    .replay-hud {
+      position: fixed; top: max(16px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 40;
+      background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(12px);
+      border: 1px solid rgba(245, 158, 11, 0.5); border-radius: 16px;
+      padding: 11px 18px; color: #f8fafc; box-shadow: 0 12px 32px rgba(0,0,0,0.55);
+      display: none; align-items: center; gap: 14px; min-width: 300px; max-width: 94vw;
+    }
+    .hud-date { font-family: monospace; font-size: 17px; font-weight: 900; color: #fbbf24; }
+    .hud-spot { font-size: 12.5px; color: #e2e8f0; font-weight: bold; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 195px; }
+    .hud-counter { margin-left: auto; text-align: right; border-left: 1px solid rgba(255,255,255,0.16); padding-left: 12px; white-space: nowrap; }
+    .hud-counter strong { font-size: 18px; color: #34d399; display: block; line-height: 1.1; }
+    .hud-counter span { font-size: 10px; color: #94a3b8; }
+
+    .replay-controls {
+      position: fixed; bottom: max(22px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 40;
+      background: rgba(15, 23, 42, 0.92); backdrop-filter: blur(12px);
+      border: 1px solid rgba(255,255,255,0.18); border-radius: 30px;
+      padding: 7px 12px; display: none; align-items: center; gap: 6px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.5); max-width: 96vw; overflow-x: auto;
+    }
+    .ctrl-btn {
+      background: rgba(255,255,255,0.12); color: #f8fafc; border: none; border-radius: 18px;
+      padding: 6px 11px; font-size: 12px; font-weight: bold; cursor: pointer; white-space: nowrap;
+    }
+    .ctrl-btn:hover { background: rgba(255,255,255,0.24); }
+    .ctrl-btn.primary { background: linear-gradient(135deg, #f59e0b, #d97706); }
+    .ctrl-btn.active { background: #2563eb; }
+    .ctrl-btn.exit { background: rgba(220, 38, 38, 0.85); }
+
+    /* 天降砲彈圖釘與地表衝擊波 */
+    .drop-anchor { position: relative; width: 0; height: 0; pointer-events: none; }
+    .meteor-trail {
+      position: absolute; bottom: 8px; left: -2px; width: 4px; height: 130px;
+      background: linear-gradient(to top, rgba(251,191,36,0.95), rgba(251,191,36,0));
+      border-radius: 4px; transform-origin: bottom center;
+      animation: trailFade 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .drop-pin {
+      position: absolute; bottom: 0; left: -14px; width: 28px; height: 34px;
+      font-size: 28px; line-height: 1; text-align: center;
+      filter: drop-shadow(0 6px 10px rgba(0,0,0,0.65));
+      animation: pinSlam 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.15) forwards;
+    }
+    .shockwave {
+      position: absolute; top: -18px; left: -18px; width: 36px; height: 36px;
+      border-radius: 50%; border: 3px solid #fbbf24;
+      background: radial-gradient(circle, rgba(251,191,36,0.45) 0%, rgba(251,191,36,0) 70%);
+      animation: waveExpand 0.85s ease-out 0.34s forwards; opacity: 0;
+    }
+    .polaroid-pop {
+      position: absolute; bottom: 38px; left: -54px; width: 108px;
+      background: #fff; padding: 4px 4px 6px; border-radius: 6px;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.5); text-align: center;
+      animation: cardPop 1.35s cubic-bezier(0.16, 1, 0.3, 1) 0.36s forwards;
+      opacity: 0; pointer-events: none;
+    }
+    .polaroid-pop img { width: 100%; height: 56px; object-fit: cover; border-radius: 4px; display: block; }
+    .polaroid-fallback {
+      width: 100%; height: 50px; border-radius: 4px; background: linear-gradient(135deg,#3b82f6,#1d4ed8);
+      display: flex; align-items: center; justify-content: center; font-size: 22px; color: #fff;
+    }
+    .polaroid-label { font-size: 10px; font-weight: bold; color: #1e293b; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    @keyframes pinSlam {
+      0%   { transform: translateY(-420px) scale(1.8); opacity: 0; }
+      65%  { transform: translateY(4px) scale(0.92, 1.08); opacity: 1; }
+      82%  { transform: translateY(-10px) scale(1.04, 0.96); opacity: 1; }
+      100% { transform: translateY(0) scale(1); opacity: 1; }
+    }
+    @keyframes trailFade {
+      0%   { transform: translateY(-420px) scaleY(1.4); opacity: 0.9; }
+      65%  { transform: translateY(0) scaleY(0.3); opacity: 0.8; }
+      100% { transform: translateY(0) scaleY(0); opacity: 0; }
+    }
+    @keyframes waveExpand {
+      0%   { transform: scale(0.3); opacity: 1; border-width: 3px; }
+      100% { transform: scale(2.8); opacity: 0; border-width: 1px; }
+    }
+    @keyframes cardPop {
+      0%   { transform: translateY(10px) scale(0.6); opacity: 0; }
+      18%  { transform: translateY(0) scale(1); opacity: 1; }
+      78%  { transform: translateY(-4px) scale(1); opacity: 1; }
+      100% { transform: translateY(-18px) scale(0.85); opacity: 0; }
+    }
+
     @media screen and (max-width: 768px) {
       input[type="text"], input[type="number"], input[type="password"], input[type="date"], select, textarea { font-size: 16px !important; }
       .panel, .drawer { width: calc(100vw - 24px); max-width: none; top: max(12px, env(safe-area-inset-top)); }
@@ -227,6 +326,28 @@
   <div id="tooltip" class="tooltip"></div>
   <div id="rpg-toast" class="rpg-toast">⚔️ 區域探索解鎖！</div>
   <div id="zoom-hint" class="zoom-hint">🔍 放大地圖（Zoom ≥ <span id="hint-zoom-val">10.5</span>）可顯示景點圖釘</div>
+
+  <!-- 3D 時光空降回顧 HUD 與播放控制列 -->
+  <div class="replay-hud" id="replay-hud">
+    <div>
+      <div class="hud-date" id="hud-date">----/--/--</div>
+      <div class="hud-spot" id="hud-spot">準備啟動 3D 沙盤空降...</div>
+    </div>
+    <div class="hud-counter">
+      <strong id="hud-count">0 / 0</strong>
+      <span>已降落足跡</span>
+    </div>
+  </div>
+
+  <div class="replay-controls" id="replay-controls">
+    <button class="ctrl-btn primary" id="btn-replay-play" onclick="toggleReplayPlay()">⏸ 暫停</button>
+    <button class="ctrl-btn" onclick="restartReplay()">🔄 重播</button>
+    <button class="ctrl-btn active" id="spd-1" onclick="setReplaySpeed(1)">1x</button>
+    <button class="ctrl-btn" id="spd-2" onclick="setReplaySpeed(2)">2x</button>
+    <button class="ctrl-btn" id="spd-4" onclick="setReplaySpeed(4)">4x</button>
+    <button class="ctrl-btn" id="btn-replay-sound" onclick="toggleReplaySound()">🔇 音效</button>
+    <button class="ctrl-btn exit" onclick="exitReplayMode()">✕ 退出</button>
+  </div>
 
   <button class="expand-panel-btn" id="expand-panel-btn" onclick="toggleMainPanel(false)">
     🗺️ 展開探索面板 (<span id="mini-count">0</span>/368)
@@ -266,15 +387,16 @@
       <input type="file" id="batch-photo-input" accept="image/*,.heic,.HEIC" multiple style="display:none" onchange="handleBatchPhotoCheckin(event)" />
     </div>
 
-    <!-- 時間軸軌跡連線開關 -->
+    <!-- 時間軸軌跡連線 + 時光回顧入口 -->
     <div class="route-bar">
       <label>
         <input type="checkbox" id="toggle-route-lines" onchange="renderRouteLines()" />
-        <span>🧭 顯示時間軸軌跡連線</span>
+        <span>🧭 軌跡連線</span>
       </label>
       <select id="route-year-filter" onchange="renderRouteLines()" title="篩選特定年份軌跡">
         <option value="ALL">全部年份</option>
       </select>
+      <button type="button" class="replay-launch-btn" onclick="openReplaySetupModal()" title="以類 3D 沙盤視角重現旅遊空降歷程">🎬 時光回顧</button>
     </div>
 
     <div class="mode-switch">
@@ -330,6 +452,51 @@
       </select>
     </div>
     <div class="drawer-body" id="drawer-body"></div>
+  </div>
+
+  <!-- 時光回顧區間設定彈窗 -->
+  <div class="modal-overlay" id="replay-setup-modal">
+    <div class="modal">
+      <h2>🎬 3D 時光空降回顧設定</h2>
+      <div class="sub-info">選擇回顧時間區間，圖釘將依時間序從高空降落至 3D 戰略沙盤</div>
+
+      <div class="preset-chips">
+        <button type="button" class="preset-chip" onclick="applyReplayPreset('THIS_YEAR')">今年足跡</button>
+        <button type="button" class="preset-chip" onclick="applyReplayPreset('LAST_30')">近 30 天</button>
+        <button type="button" class="preset-chip" onclick="applyReplayPreset('LAST_90')">近 3 個月</button>
+        <button type="button" class="preset-chip" onclick="applyReplayPreset('ALL')">全部歷史足跡</button>
+      </div>
+
+      <div style="display:flex; gap:8px;">
+        <div class="form-group" style="flex:1;">
+          <label>起始日期</label>
+          <input type="date" id="replay-start-date" onchange="updateReplayPreviewCount()" />
+        </div>
+        <div class="form-group" style="flex:1;">
+          <label>結束日期</label>
+          <input type="date" id="replay-end-date" onchange="updateReplayPreviewCount()" />
+        </div>
+      </div>
+
+      <div id="replay-match-hint" style="font-size:12px; color:#059669; font-weight:bold; margin-bottom:10px;">
+        計算區間內景點數中...
+      </div>
+
+      <label class="checkbox-row">
+        <input type="checkbox" id="replay-show-polaroid" checked />
+        <span>🖼️ 落地時閃現拍立得照片回憶卡片</span>
+      </label>
+
+      <label class="checkbox-row" style="margin-bottom:0;">
+        <input type="checkbox" id="replay-enable-sound" />
+        <span>🔊 啟用空降插旗音效（可於播放列隨時切換）</span>
+      </label>
+
+      <div class="modal-btns">
+        <button class="btn-cancel" onclick="closeReplaySetupModal()">取消</button>
+        <button class="btn-save" style="background:linear-gradient(135deg,#7c3aed,#5b21b6);" onclick="startTimeReplay()">🚀 開始 3D 回顧</button>
+      </div>
+    </div>
   </div>
 
   <!-- 景點打卡彈窗 -->
@@ -497,7 +664,8 @@
   <script>
     const $ = id => document.getElementById(id);
     const FOG_CLEAR_COLOR = '#10b981';
-    const DEFAULT_VIEW = { center: [120.95, 23.75], zoom: 7.5 };
+    const DEFAULT_VIEW = { center: [120.95, 23.75], zoom: 7.5, pitch: 0, bearing: 0 };
+    const REPLAY_VIEW = { center: [120.85, 23.65], zoom: 7.3, pitch: 52, bearing: -12 };
     const MAX_PHOTOS_PER_SPOT = 5;
 
     const getLocalDateStr = (d = new Date()) =>
@@ -547,7 +715,7 @@
       };
     })();
 
-    // Blob 與 Base64 雙向轉換及 ObjectURL 快取池（含徹底釋放機制）
+    // Blob 與 Base64 雙向轉換及 ObjectURL 快取池
     const blobUrlCache = new Map();
     function getPhotoUrl(item) {
       if (!item) return '';
@@ -614,6 +782,20 @@
     let pendingSpotData = null, editingSpotId = null, modalPhotoItems = [], detectedPhotoExif = null;
     let lastGeoResults = [], isMapReady = false, isProcessingPhotos = false;
     let lightboxPhotos = [], lightboxIndex = 0;
+
+    // 3D 時光空降回顧狀態
+    const replayState = {
+      active: false,
+      playing: false,
+      queue: [],
+      idx: 0,
+      speed: 1,
+      sound: false,
+      showPolaroid: true,
+      markers: [],
+      timer: null,
+      audioCtx: null
+    };
 
     const saveSettings = () => IDB.set('tw_settings_v2', appSettings).catch(() => {});
 
@@ -773,7 +955,7 @@
     }
 
     function renderRouteLines() {
-      if (!map.getSource('travel-route-src')) return;
+      if (!map.getSource('travel-route-src') || replayState.active) return;
       const enabled = $('toggle-route-lines').checked;
       const yearFilter = $('route-year-filter').value;
 
@@ -787,24 +969,28 @@
         .slice()
         .sort((a, b) => (a.date || '').localeCompare(b.date || '') || String(a.id).localeCompare(String(b.id)));
 
+      setRouteGeoJson(filtered);
+    }
+
+    function setRouteGeoJson(spotList) {
+      if (!map.getSource('travel-route-src')) return;
       const features = [];
-      if (filtered.length >= 2) {
-        features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: filtered.map(s => [s.lng, s.lat]) } });
+      if (spotList.length >= 2) {
+        features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: spotList.map(s => [s.lng, s.lat]) } });
       }
-      filtered.forEach((s, idx) => {
+      spotList.forEach((s, idx) => {
         features.push({
           type: 'Feature',
           properties: { seq: String(idx + 1), name: s.name, date: s.date || '' },
           geometry: { type: 'Point', coordinates: [s.lng, s.lat] }
         });
       });
-
       map.getSource('travel-route-src').setData({ type: 'FeatureCollection', features });
     }
 
     function toggleMainPanel(collapse) {
       $('main-panel').classList.toggle('collapsed', collapse);
-      $('expand-panel-btn').style.display = collapse ? 'flex' : 'none';
+      $('expand-panel-btn').style.display = (!replayState.active && collapse) ? 'flex' : 'none';
     }
 
     const resetView = () => map.flyTo({ ...DEFAULT_VIEW, duration: 800 });
@@ -942,7 +1128,7 @@
         renderSpotMarkers();
 
         map.on('click', 'towns-fill', (e) => {
-          if (!e.features.length) return;
+          if (replayState.active || !e.features.length) return;
           const props = e.features[0].properties;
           const townCode = props._uniqueKey;
           const fullName = props._fullName || `區域 #${townCode}`;
@@ -973,6 +1159,7 @@
         });
 
         map.on('contextmenu', (e) => {
+          if (replayState.active) return;
           e.preventDefault();
           const { lng, lat } = e.lngLat;
           const m = findTownByCoord(lng, lat);
@@ -981,6 +1168,7 @@
 
         const tooltip = $('tooltip');
         map.on('mousemove', 'towns-fill', (e) => {
+          if (replayState.active) { tooltip.style.display = 'none'; return; }
           map.getCanvas().style.cursor = currentMode === 'pin' ? 'crosshair' : 'pointer';
           if (!e.features.length) return;
           const props = e.features[0].properties;
@@ -1000,6 +1188,239 @@
         statusEl.textContent = `❌ 載入失敗：${err.message}`;
       }
     });
+
+    // ==========================================
+    // 3D 時光空降回顧模式（砲彈天降 + 衝擊波 + 拍立得快閃）
+    // ==========================================
+    function openReplaySetupModal() {
+      if (!spotRecords.length) {
+        alert('尚無任何景點打卡紀錄，請先打卡或匯入照片後再啟動時光回顧！');
+        return;
+      }
+      applyReplayPreset('THIS_YEAR');
+      $('replay-setup-modal').style.display = 'flex';
+    }
+
+    function closeReplaySetupModal() {
+      $('replay-setup-modal').style.display = 'none';
+      resetViewportScroll();
+    }
+
+    function applyReplayPreset(type) {
+      const today = new Date();
+      const endStr = getLocalDateStr(today);
+      let startStr = '';
+
+      if (type === 'THIS_YEAR') {
+        startStr = `${today.getFullYear()}-01-01`;
+      } else if (type === 'LAST_30') {
+        const d = new Date(today);
+        d.setDate(d.getDate() - 30);
+        startStr = getLocalDateStr(d);
+      } else if (type === 'LAST_90') {
+        const d = new Date(today);
+        d.setDate(d.getDate() - 90);
+        startStr = getLocalDateStr(d);
+      } else {
+        const dates = spotRecords.map(s => s.date).filter(Boolean).sort();
+        startStr = dates[0] || `${today.getFullYear()}-01-01`;
+      }
+
+      $('replay-start-date').value = startStr;
+      $('replay-end-date').value = endStr;
+      updateReplayPreviewCount();
+    }
+
+    function getFilteredReplaySpots() {
+      const start = $('replay-start-date').value || '0000-01-01';
+      const end = $('replay-end-date').value || '9999-12-31';
+      return spotRecords
+        .filter(s => typeof s.lng === 'number' && typeof s.lat === 'number' && (!s.date || (s.date >= start && s.date <= end)))
+        .slice()
+        .sort((a, b) => (a.date || '').localeCompare(b.date || '') || String(a.id).localeCompare(String(b.id)));
+    }
+
+    function updateReplayPreviewCount() {
+      const list = getFilteredReplaySpots();
+      const hint = $('replay-match-hint');
+      if (list.length) {
+        hint.style.color = '#059669';
+        hint.textContent = `✅ 區間內共有 ${list.length} 處打卡足跡可進行 3D 空降回顧`;
+      } else {
+        hint.style.color = '#dc2626';
+        hint.textContent = '⚠️ 此日期區間內沒有打卡景點，請調整起訖日期';
+      }
+    }
+
+    function playDropSound() {
+      if (!replayState.sound) return;
+      try {
+        if (!replayState.audioCtx) replayState.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const ctx = replayState.audioCtx;
+        if (ctx.state === 'suspended') ctx.resume();
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(115, now + 0.17);
+        gain.gain.setValueAtTime(0.15, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.22);
+      } catch {}
+    }
+
+    function clearReplayMarkers() {
+      replayState.markers.forEach(m => m.remove());
+      replayState.markers = [];
+    }
+
+    function startTimeReplay() {
+      const queue = getFilteredReplaySpots();
+      if (!queue.length) {
+        alert('此日期區間內無打卡足跡，請重新選擇區間！');
+        return;
+      }
+
+      replayState.active = true;
+      replayState.playing = true;
+      replayState.queue = queue;
+      replayState.idx = 0;
+      replayState.showPolaroid = $('replay-show-polaroid').checked;
+      replayState.sound = $('replay-enable-sound').checked;
+
+      closeReplaySetupModal();
+      $('stats-drawer').classList.remove('open');
+      $('main-panel').classList.add('collapsed');
+      $('expand-panel-btn').style.display = 'none';
+      $('zoom-hint').style.display = 'none';
+
+      // 暫時隱藏日常靜態圖釘，改由空降圖釘接手演出
+      spotMarkers.forEach(m => m.getElement().style.display = 'none');
+      clearReplayMarkers();
+      setRouteGeoJson([]);
+
+      // 顯示電影 HUD 與控制列
+      $('replay-hud').style.display = 'flex';
+      $('replay-controls').style.display = 'flex';
+      $('btn-replay-play').textContent = '⏸ 暫停';
+      $('hud-date').textContent = queue[0].date || getLocalDateStr();
+      $('hud-spot').textContent = '戰略沙盤就位，即將開始空降...';
+      $('hud-count').textContent = `0 / ${queue.length}`;
+
+      const soundBtn = $('btn-replay-sound');
+      soundBtn.textContent = replayState.sound ? '🔊 音效' : '🔇 音效';
+      soundBtn.classList.toggle('active', replayState.sound);
+
+      // 視角回到臺灣置中並傾斜為類 3D 沙盤
+      map.easeTo({ ...REPLAY_VIEW, duration: 950 });
+      clearTimeout(replayState.timer);
+      replayState.timer = setTimeout(dropNextReplayPin, 800);
+    }
+
+    function dropNextReplayPin() {
+      if (!replayState.active || !replayState.playing) return;
+
+      if (replayState.idx >= replayState.queue.length) {
+        replayState.playing = false;
+        $('btn-replay-play').textContent = '▶️ 播畢';
+        $('hud-spot').textContent = '🎉 足跡回顧空降完畢（可自由旋轉檢視）';
+        return;
+      }
+
+      const spot = replayState.queue[replayState.idx];
+      $('hud-date').textContent = spot.date || '未知日期';
+      $('hud-spot').textContent = `${spot.townName ? spot.townName + ' · ' : ''}${spot.name}`;
+      $('hud-count').textContent = `${replayState.idx + 1} / ${replayState.queue.length}`;
+
+      const photos = normalizeSpotPhotos(spot);
+      const coverUrl = photos.length ? getPhotoUrl(photos[0]) : '';
+      const polaroidHtml = replayState.showPolaroid ? `
+        <div class="polaroid-pop">
+          ${coverUrl ? `<img src="${coverUrl}" alt="" />` : `<div class="polaroid-fallback">📍</div>`}
+          <div class="polaroid-label">${escHtml(spot.name)}</div>
+        </div>` : '';
+
+      const wrapper = document.createElement('div');
+      wrapper.className = 'drop-anchor';
+      wrapper.innerHTML = `
+        <div class="shockwave"></div>
+        <div class="meteor-trail"></div>
+        <div class="drop-pin">${coverUrl ? '📸' : '📍'}</div>
+        ${polaroidHtml}
+      `;
+
+      const marker = new maplibregl.Marker({ element: wrapper, anchor: 'bottom' })
+        .setLngLat([spot.lng, spot.lat])
+        .addTo(map);
+      replayState.markers.push(marker);
+
+      setTimeout(playDropSound, Math.round(320 / replayState.speed));
+      replayState.idx++;
+      setRouteGeoJson(replayState.queue.slice(0, replayState.idx));
+
+      // 依據景點總數自動微調降落節奏，若數量多則更像密集暴雨
+      const baseGap = replayState.queue.length > 35 ? 240 : 420;
+      replayState.timer = setTimeout(dropNextReplayPin, Math.round(baseGap / replayState.speed));
+    }
+
+    function toggleReplayPlay() {
+      if (!replayState.active) return;
+      if (replayState.idx >= replayState.queue.length) {
+        restartReplay();
+        return;
+      }
+      replayState.playing = !replayState.playing;
+      $('btn-replay-play').textContent = replayState.playing ? '⏸ 暫停' : '▶️ 繼續';
+      if (replayState.playing) dropNextReplayPin();
+      else clearTimeout(replayState.timer);
+    }
+
+    function restartReplay() {
+      if (!replayState.active) return;
+      clearTimeout(replayState.timer);
+      clearReplayMarkers();
+      setRouteGeoJson([]);
+      replayState.idx = 0;
+      replayState.playing = true;
+      $('btn-replay-play').textContent = '⏸ 暫停';
+      $('hud-count').textContent = `0 / ${replayState.queue.length}`;
+      map.easeTo({ ...REPLAY_VIEW, duration: 850 });
+      replayState.timer = setTimeout(dropNextReplayPin, 650);
+    }
+
+    function setReplaySpeed(mult) {
+      replayState.speed = mult;
+      [1, 2, 4].forEach(s => $(`spd-${s}`).classList.toggle('active', s === mult));
+    }
+
+    function toggleReplaySound() {
+      replayState.sound = !replayState.sound;
+      const btn = $('btn-replay-sound');
+      btn.textContent = replayState.sound ? '🔊 音效' : '🔇 音效';
+      btn.classList.toggle('active', replayState.sound);
+      if (replayState.sound) playDropSound();
+    }
+
+    function exitReplayMode() {
+      clearTimeout(replayState.timer);
+      replayState.active = false;
+      replayState.playing = false;
+      clearReplayMarkers();
+
+      $('replay-hud').style.display = 'none';
+      $('replay-controls').style.display = 'none';
+      $('main-panel').classList.remove('collapsed');
+      $('expand-panel-btn').style.display = 'none';
+
+      // 恢復日常 2D 視角、圖釘與軌跡設定
+      map.easeTo({ ...DEFAULT_VIEW, duration: 850 });
+      updateMarkerVisibility();
+      renderRouteLines();
+    }
 
     // --- 照片 EXIF 與 HEIC 自動轉為原生壓縮 Blob ---
     async function extractPhotoExif(file) {
@@ -1621,6 +2042,7 @@
     const editSpotById = id => { const s = spotRecords.find(x => x.id === id); if (s) openSpotModal(null, s); };
 
     function updateMarkerVisibility() {
+      if (replayState.active) return;
       const show = map.getZoom() >= appSettings.pinVisibleZoom;
       spotMarkers.forEach(m => m.getElement().style.display = show ? 'block' : 'none');
       $('zoom-hint').style.display = (spotRecords.length > 0 && !show) ? 'block' : 'none';
@@ -1900,7 +2322,7 @@
         return { ...rest, photos: photos.filter(Boolean) };
       }));
 
-      const backup = { version: '6.0', exportedAt: new Date().toISOString(), settings: appSettings, towns: visitedRecords, spots: serializedSpots };
+      const backup = { version: '7.0', exportedAt: new Date().toISOString(), settings: appSettings, towns: visitedRecords, spots: serializedSpots };
       const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = Object.assign(document.createElement('a'), { href: url, download: `台灣RPG足跡備份_${getLocalDateStr()}.json` });
