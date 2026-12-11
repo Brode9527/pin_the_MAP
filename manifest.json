@@ -1,0 +1,21 @@
+{
+  "name": "臺灣旅遊足跡地圖",
+  "short_name": "臺灣足跡",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "https://em-content.zobj.net/source/apple/391/world-map_1f5fa-fe0f.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "https://em-content.zobj.net/source/apple/391/world-map_1f5fa-fe0f.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
