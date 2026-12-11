@@ -2,332 +2,322 @@
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>臺灣旅遊足跡地圖 - IndexedDB 大容量探索版</title>
-  <link rel="manifest" href="./manifest.json" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="臺灣足跡" />
-  <link rel="apple-touch-icon" href="https://em-content.zobj.net/source/apple/391/world-map_1f5fa-fe0f.png" />
-
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>臺灣旅遊足跡地圖 - 3D 時光空降回顧版</title>
   <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.1.2/dist/maplibre-gl.js"></script>
   <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.1.2/dist/maplibre-gl.css" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6.5.0/turf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/full.umd.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js"></script>
   <style>
+    :root {
+      --bg-glass: rgba(255, 255, 255, 0.96);
+      --border-light: #e5e7eb;
+      --border-mid: #d1d5db;
+      --primary: #2563eb;
+      --success: #059669;
+      --danger: #dc2626;
+      --text-main: #111827;
+      --text-sub: #6b7280;
+    }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Microsoft JhengHei", sans-serif; }
-    body, html { width: 100%; height: 100%; overflow: hidden; background: #0f172a; }
+    body, html { position: fixed; inset: 0; width: 100vw; height: 100dvh; overflow: hidden; background: #0f172a; touch-action: pan-x pan-y; }
     #map { width: 100%; height: 100%; }
 
-    /* RPG 探索解鎖通知橫幅 */
+    /* 通知橫幅 */
     .rpg-toast {
-      position: fixed; top: 20px; left: 50%; transform: translateX(-50%) translateY(-100px);
-      z-index: 60; background: linear-gradient(135deg, #1e293b, #0f172a);
-      color: #f8fafc; border: 2px solid #f59e0b; padding: 12px 22px;
-      border-radius: 30px; box-shadow: 0 10px 25px rgba(0,0,0,0.4);
-      font-size: 14px; font-weight: bold; display: flex; align-items: center; gap: 8px;
-      transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); pointer-events: none;
-      max-width: 90vw; text-align: center;
+      position: fixed; top: max(20px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%) translateY(-140px); z-index: 60;
+      background: linear-gradient(135deg, #1e293b, #0f172a); color: #f8fafc; border: 2px solid #f59e0b;
+      padding: 11px 20px; border-radius: 30px; box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+      font-size: 13.5px; font-weight: bold; transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+      pointer-events: none; max-width: 92vw; text-align: center;
     }
     .rpg-toast.show { transform: translateX(-50%) translateY(0); }
 
-    /* 收合後顯示的展開懸浮鈕 */
+    /* 收合按鈕與主控面板 */
     .expand-panel-btn {
-      position: absolute; top: 16px; left: 16px; z-index: 15;
-      background: rgba(255, 255, 255, 0.98); border: 1px solid #d1d5db;
-      padding: 10px 14px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.2);
-      font-size: 13px; font-weight: bold; color: #1f2937; cursor: pointer;
-      display: none; align-items: center; gap: 6px;
+      position: absolute; top: max(16px, env(safe-area-inset-top)); left: 16px; z-index: 15; background: var(--bg-glass);
+      border: 1px solid var(--border-mid); padding: 10px 14px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+      font-size: 13px; font-weight: bold; color: #1f2937; cursor: pointer; display: none; align-items: center; gap: 6px;
     }
-    .expand-panel-btn:hover { background: #f9fafb; }
-
-    /* 左上角主控面板 */
     .panel {
-      position: absolute; top: 16px; left: 16px; z-index: 10;
-      background: rgba(255, 255, 255, 0.98);
-      padding: 15px; border-radius: 12px; box-shadow: 0 4px 18px rgba(0,0,0,0.2);
-      width: 330px; max-width: calc(100vw - 32px);
-      transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s;
+      position: absolute; top: max(16px, env(safe-area-inset-top)); left: 16px; z-index: 10; width: 334px; max-width: calc(100vw - 32px);
+      background: var(--bg-glass); backdrop-filter: blur(8px); padding: 14px; border-radius: 12px;
+      box-shadow: 0 4px 18px rgba(0,0,0,0.22); transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s;
     }
-    .panel.collapsed {
-      transform: translateX(calc(-100% - 30px));
-      opacity: 0;
-      pointer-events: none;
-    }
+    .panel.collapsed { transform: translateX(calc(-100% - 30px)); opacity: 0; pointer-events: none; }
     .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-    .panel h1 { font-size: 17px; color: #1f2937; }
-    .panel-header-btns { display: flex; gap: 4px; }
-    .icon-btn {
-      background: #f3f4f6; border: none; border-radius: 6px; padding: 4px 8px;
-      font-size: 13px; cursor: pointer; color: #374151; font-weight: bold;
-    }
-    .icon-btn:hover { background: #e5e7eb; }
+    .panel h1 { font-size: 16.5px; color: #1f2937; }
+    .icon-btn { background: #f3f4f6; border: none; border-radius: 6px; padding: 4px 8px; font-size: 13px; cursor: pointer; color: #374151; font-weight: bold; }
+    .icon-btn:hover { background: var(--border-light); }
 
-    /* 地點搜尋框 */
+    /* 地點搜尋 */
     .geo-search-box { position: relative; margin-bottom: 8px; }
     .geo-search-input-wrap { position: relative; display: flex; align-items: center; }
-    .geo-search-input {
-      width: 100%; padding: 7px 54px 7px 10px; border: 1px solid #d1d5db;
-      border-radius: 8px; font-size: 12px; outline: none; background: #fff;
-    }
-    .geo-search-input:focus { border-color: #2563eb; }
-    .geo-clear-btn {
-      position: absolute; right: 28px; background: none; border: none;
-      color: #9ca3af; font-size: 14px; cursor: pointer; display: none; padding: 2px 4px;
-    }
-    .geo-clear-btn:hover { color: #374151; }
-    .geo-go-btn {
-      position: absolute; right: 4px; background: #2563eb; color: #fff; border: none;
-      border-radius: 5px; padding: 3px 6px; font-size: 11px; cursor: pointer;
-    }
+    .geo-search-input { width: 100%; padding: 7px 62px 7px 10px; border: 1px solid var(--border-mid); border-radius: 8px; font-size: 12px; outline: none; }
+    .geo-search-input:focus { border-color: var(--primary); }
+    .geo-clear-btn { position: absolute; right: 38px; background: none; border: none; color: #9ca3af; font-size: 13px; cursor: pointer; display: none; padding: 2px 4px; }
+    .geo-go-btn { position: absolute; right: 4px; background: var(--primary); color: #fff; border: none; border-radius: 5px; padding: 4px 7px; font-size: 11px; cursor: pointer; }
     .geo-results {
-      position: absolute; top: 100%; left: 0; right: 0; z-index: 25;
-      background: #fff; border: 1px solid #d1d5db; border-radius: 8px;
-      margin-top: 4px; max-height: 180px; overflow-y: auto;
-      box-shadow: 0 6px 16px rgba(0,0,0,0.12); display: none;
+      position: absolute; top: 100%; left: 0; right: 0; z-index: 25; background: #fff; border: 1px solid var(--border-mid);
+      border-radius: 8px; margin-top: 4px; max-height: 180px; overflow-y: auto; box-shadow: 0 6px 16px rgba(0,0,0,0.12); display: none;
     }
-    .geo-result-item {
-      padding: 8px 10px; font-size: 12px; border-bottom: 1px solid #f3f4f6;
-      cursor: pointer; color: #1f2937;
-    }
+    .geo-result-item { padding: 8px 10px; font-size: 12px; border-bottom: 1px solid #f3f4f6; cursor: pointer; color: #1f2937; }
     .geo-result-item:hover { background: #eff6ff; color: #1d4ed8; }
-    .geo-result-sub { font-size: 10px; color: #6b7280; display: block; margin-top: 2px; }
+    .geo-result-sub { font-size: 10px; color: var(--text-sub); display: block; margin-top: 2px; }
 
-    .status-msg { font-size: 11px; color: #059669; margin-bottom: 6px; font-weight: bold; min-height: 15px; }
-    .status-msg.error { color: #dc2626; }
-    
-    .stats { font-size: 13px; color: #4b5563; margin-bottom: 5px; display: flex; justify-content: space-between; }
-    .stats strong { color: #dc2626; font-size: 15px; }
-    .progress-bar { width: 100%; height: 6px; background: #e5e7eb; border-radius: 4px; overflow: hidden; margin-bottom: 10px; }
+    /* 狀態與進度 */
+    .status-msg { font-size: 11px; color: var(--success); margin-bottom: 6px; font-weight: bold; min-height: 15px; }
+    .status-msg.error { color: var(--danger); }
+    .stats { font-size: 12.5px; color: #4b5563; margin-bottom: 5px; display: flex; justify-content: space-between; }
+    .stats strong { color: var(--danger); font-size: 14.5px; }
+    .progress-bar { width: 100%; height: 6px; background: var(--border-light); border-radius: 4px; overflow: hidden; margin-bottom: 9px; }
     .progress-fill { height: 100%; background: linear-gradient(90deg, #10b981, #f59e0b); width: 0%; transition: width 0.3s ease; }
 
-    /* 主要快捷動作列 */
-    .primary-btns { display: flex; gap: 5px; margin-bottom: 10px; }
-    .gps-btn {
-      flex: 1.15; padding: 8px 4px; border: none; border-radius: 8px;
-      background: linear-gradient(135deg, #2563eb, #1d4ed8); color: white;
-      font-size: 11.5px; font-weight: bold; cursor: pointer;
-    }
-    .gps-btn.instant {
-      background: linear-gradient(135deg, #f59e0b, #d97706);
-      box-shadow: 0 2px 8px rgba(245, 158, 11, 0.35);
-    }
-    .photo-checkin-btn {
-      flex: 1.15; padding: 8px 4px; border: none; border-radius: 8px;
-      background: linear-gradient(135deg, #059669, #047857); color: white;
-      font-size: 11.5px; font-weight: bold; cursor: pointer;
-    }
-    .photo-checkin-btn:hover { background: linear-gradient(135deg, #047857, #065f46); }
-    .drawer-toggle-btn {
-      flex: 0.9; padding: 8px 4px; border: 1px solid #d1d5db; border-radius: 8px;
-      background: #ffffff; color: #1f2937; font-size: 11.5px; font-weight: bold; cursor: pointer;
-    }
-    .drawer-toggle-btn:hover { background: #f9fafb; }
+    /* 按鈕群 */
+    .primary-btns, .actions { display: flex; gap: 5px; }
+    .primary-btns { margin-bottom: 8px; }
+    .gps-btn, .photo-checkin-btn, .drawer-toggle-btn { padding: 8px 4px; border-radius: 8px; font-size: 11.5px; font-weight: bold; cursor: pointer; border: none; }
+    .gps-btn { flex: 1.15; background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; }
+    .gps-btn.instant { background: linear-gradient(135deg, #f59e0b, #d97706); box-shadow: 0 2px 8px rgba(245,158,11,0.35); }
+    .photo-checkin-btn { flex: 1.15; background: linear-gradient(135deg, #059669, #047857); color: #fff; }
+    .drawer-toggle-btn { flex: 0.9; background: #fff; color: #1f2937; border: 1px solid var(--border-mid); }
+    .btn { flex: 1; padding: 6px 4px; border: none; border-radius: 6px; font-size: 11px; cursor: pointer; background: #f3f4f6; color: #374151; font-weight: 600; }
+    .btn:hover, .drawer-toggle-btn:hover { background: var(--border-light); }
 
+    /* 軌跡與時光回顧控制列 */
+    .route-bar {
+      display: flex; align-items: center; gap: 5px; background: #eff6ff; border: 1px solid #bfdbfe;
+      padding: 5px 7px; border-radius: 8px; margin-bottom: 8px; font-size: 11px; color: #1e40af;
+    }
+    .route-bar label { display: flex; align-items: center; gap: 4px; font-weight: bold; cursor: pointer; flex: 1; white-space: nowrap; }
+    .route-bar select { padding: 2px 4px; border: 1px solid #93c5fd; border-radius: 5px; font-size: 11px; background: #fff; color: #1e3a8a; outline: none; max-width: 82px; }
+    .replay-launch-btn {
+      background: linear-gradient(135deg, #7c3aed, #5b21b6); color: #fff; border: none; border-radius: 6px;
+      padding: 4px 8px; font-size: 11px; font-weight: bold; cursor: pointer; white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(124, 58, 237, 0.3);
+    }
+    .replay-launch-btn:hover { filter: brightness(1.08); }
+
+    /* 模式與色盤 */
     .mode-switch { display: flex; background: #f3f4f6; padding: 3px; border-radius: 8px; margin-bottom: 8px; }
-    .mode-btn {
-      flex: 1; padding: 5px 4px; border: none; border-radius: 6px; font-size: 11px;
-      font-weight: 600; cursor: pointer; background: transparent; color: #6b7280; transition: all 0.2s;
-    }
-    .mode-btn.active { background: #ffffff; color: #111827; box-shadow: 0 1px 4px rgba(0,0,0,0.1); }
-
-    .color-label { font-size: 11px; color: #6b7280; margin-bottom: 5px; display: block; line-height: 1.4; }
+    .mode-btn { flex: 1; padding: 5px 4px; border: none; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer; background: transparent; color: var(--text-sub); }
+    .mode-btn.active { background: #fff; color: var(--text-main); box-shadow: 0 1px 4px rgba(0,0,0,0.1); }
+    .color-label { font-size: 11px; color: var(--text-sub); margin-bottom: 5px; display: block; line-height: 1.4; }
     .color-palette { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
-    .color-btn {
-      width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent;
-      cursor: pointer; transition: transform 0.15s;
-    }
-    .color-btn.active { border-color: #111827; transform: scale(1.15); }
+    .color-btn { width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; transition: transform 0.15s; }
+    .color-btn.active { border-color: var(--text-main); transform: scale(1.15); }
     input[type="color"] { width: 26px; height: 26px; border: none; background: none; cursor: pointer; }
-
-    /* 5 階漸層預覽條 */
     .gradient-legend {
-      display: flex; align-items: center; justify-content: space-between;
-      background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px;
-      padding: 4px 8px; margin-bottom: 10px; font-size: 10px; color: #64748b;
+      display: flex; align-items: center; justify-content: space-between; background: #f8fafc;
+      border: 1px solid #e2e8f0; border-radius: 6px; padding: 4px 8px; margin-bottom: 9px; font-size: 10px; color: #64748b;
     }
     .legend-steps { display: flex; gap: 3px; }
     .legend-box { width: 14px; height: 10px; border-radius: 2px; border: 1px solid rgba(0,0,0,0.1); }
 
-    .actions { display: flex; gap: 5px; }
-    .btn {
-      flex: 1; padding: 6px 4px; border: none; border-radius: 6px; font-size: 11px;
-      cursor: pointer; background: #f3f4f6; color: #374151; font-weight: 600;
-    }
-    .btn:hover { background: #e5e7eb; }
-
-    /* 右側統計明細與編修抽屜 */
+    /* 右側抽屜 */
     .drawer {
-      position: absolute; top: 16px; right: 16px; bottom: 16px; z-index: 30;
-      width: 375px; max-width: calc(100vw - 32px);
-      background: rgba(255, 255, 255, 0.99);
-      border-radius: 14px; box-shadow: 0 8px 30px rgba(0,0,0,0.22);
-      display: flex; flex-direction: column; overflow: hidden;
-      transform: translateX(calc(100% + 24px)); transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      position: absolute; top: max(16px, env(safe-area-inset-top)); right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); z-index: 30;
+      width: 380px; max-width: calc(100vw - 32px); background: rgba(255,255,255,0.98); backdrop-filter: blur(10px);
+      border-radius: 14px; box-shadow: 0 8px 30px rgba(0,0,0,0.22); display: flex; flex-direction: column; overflow: hidden;
+      transform: translateX(calc(100% + 40px)); visibility: hidden; transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.3s;
     }
-    .drawer.open { transform: translateX(0); }
-    .drawer-header {
-      padding: 14px 16px; border-bottom: 1px solid #e5e7eb;
-      display: flex; justify-content: space-between; align-items: center;
-    }
-    .drawer-header h2 { font-size: 16px; color: #111827; }
-    .close-drawer { background: none; border: none; font-size: 20px; color: #6b7280; cursor: pointer; padding: 0 4px; }
-    
-    .drawer-tabs { display: flex; border-bottom: 1px solid #e5e7eb; background: #f9fafb; }
-    .tab-btn {
-      flex: 1; padding: 10px 4px; border: none; background: none; font-size: 12px;
-      font-weight: 600; color: #6b7280; cursor: pointer; border-bottom: 2px solid transparent;
-    }
-    .tab-btn.active { color: #2563eb; border-bottom-color: #2563eb; background: #ffffff; }
-
-    .drawer-filter { padding: 10px 14px; border-bottom: 1px solid #f3f4f6; display: flex; gap: 6px; }
-    .search-input-wrapper { position: relative; flex: 1; display: flex; align-items: center; }
-    .search-input-wrapper input {
-      width: 100%; padding: 6px 26px 6px 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 12px; outline: none;
-    }
-    .search-input-wrapper input:focus { border-color: #2563eb; }
+    .drawer.open { transform: translateX(0); visibility: visible; }
+    .drawer-header { padding: 13px 16px; border-bottom: 1px solid var(--border-light); display: flex; justify-content: space-between; align-items: center; }
+    .drawer-header h2 { font-size: 15.5px; color: var(--text-main); }
+    .close-drawer { background: none; border: none; font-size: 20px; color: var(--text-sub); cursor: pointer; padding: 0 4px; }
+    .drawer-tabs { display: flex; border-bottom: 1px solid var(--border-light); background: #f9fafb; }
+    .tab-btn { flex: 1; padding: 9px 4px; border: none; background: none; font-size: 12px; font-weight: 600; color: var(--text-sub); cursor: pointer; border-bottom: 2px solid transparent; }
+    .tab-btn.active { color: var(--primary); border-bottom-color: var(--primary); background: #fff; }
+    .drawer-filter { padding: 9px 14px; border-bottom: 1px solid #f3f4f6; display: flex; gap: 6px; flex-wrap: wrap; }
+    .search-input-wrapper { position: relative; flex: 1; min-width: 140px; display: flex; align-items: center; }
+    .search-input-wrapper input { width: 100%; padding: 6px 26px 6px 8px; border: 1px solid var(--border-mid); border-radius: 6px; font-size: 12px; outline: none; }
     .clear-search-btn {
-      position: absolute; right: 6px; background: #e5e7eb; border: none; border-radius: 50%;
-      width: 16px; height: 16px; font-size: 10px; line-height: 16px; text-align: center;
-      color: #4b5563; cursor: pointer; display: none; font-weight: bold;
+      position: absolute; right: 6px; background: var(--border-light); border: none; border-radius: 50%; width: 16px; height: 16px;
+      font-size: 10px; color: #4b5563; cursor: pointer; display: none; font-weight: bold;
     }
-    .clear-search-btn:hover { background: #dc2626; color: #fff; }
-    .drawer-filter select {
-      padding: 6px 6px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 12px; outline: none; max-width: 105px;
-    }
+    .drawer-filter select { padding: 6px; border: 1px solid var(--border-mid); border-radius: 6px; font-size: 12px; max-width: 105px; outline: none; }
     .drawer-body { flex: 1; overflow-y: auto; padding: 12px 14px; }
 
-    .record-card {
-      background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px;
-      padding: 10px 12px; margin-bottom: 8px; transition: border-color 0.15s;
-    }
+    /* 卡片與多張照片網格 */
+    .record-card { background: #f9fafb; border: 1px solid var(--border-light); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
     .record-card:hover { border-color: #93c5fd; }
-    .card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
-    .card-title { font-size: 14px; font-weight: bold; color: #111827; cursor: pointer; display: flex; align-items: center; gap: 6px; }
-    .card-title:hover { color: #2563eb; text-decoration: underline; }
-    .lv-badge {
-      background: #fef3c7; color: #b45309; border: 1px solid #fcd34d;
-      font-size: 10px; padding: 1px 6px; border-radius: 10px; font-weight: 800;
-    }
+    .card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; gap: 6px; }
+    .card-title { font-size: 14px; font-weight: bold; color: var(--text-main); cursor: pointer; display: flex; align-items: center; gap: 6px; }
+    .card-title:hover { color: var(--primary); text-decoration: underline; }
+    .lv-badge { background: #fef3c7; color: #b45309; border: 1px solid #fcd34d; font-size: 10px; padding: 1px 6px; border-radius: 10px; font-weight: 800; white-space: nowrap; }
     .color-dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
-    .card-meta { font-size: 11px; color: #6b7280; margin-bottom: 4px; }
-    .card-note { font-size: 12px; color: #374151; background: #ffffff; padding: 6px 8px; border-radius: 6px; border: 1px solid #f3f4f6; margin-top: 4px; white-space: pre-wrap; }
-    .card-photo { width: 100%; max-height: 150px; object-fit: cover; border-radius: 6px; margin-top: 6px; cursor: pointer; border: 1px solid #e5e7eb; }
-    .card-actions { display: flex; gap: 6px; margin-top: 8px; justify-content: flex-end; align-items: center; }
-    .mini-btn {
-      padding: 4px 8px; border: 1px solid #d1d5db; background: #fff; border-radius: 4px;
-      font-size: 11px; cursor: pointer; color: #374151; font-weight: 600;
-    }
+    .card-meta { font-size: 11px; color: var(--text-sub); margin-bottom: 4px; }
+    .card-note { font-size: 12px; color: #374151; background: #fff; padding: 6px 8px; border-radius: 6px; border: 1px solid #f3f4f6; margin-top: 4px; white-space: pre-wrap; }
+    .photo-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(85px, 1fr)); gap: 6px; margin-top: 6px; }
+    .photo-gallery.single { grid-template-columns: 1fr; }
+    .card-photo { width: 100%; height: 95px; object-fit: cover; border-radius: 6px; cursor: pointer; border: 1px solid var(--border-light); background: #e2e8f0; }
+    .photo-gallery.single .card-photo { height: 150px; }
+    .card-actions { display: flex; gap: 6px; margin-top: 8px; justify-content: flex-end; align-items: center; flex-wrap: wrap; }
+    .mini-btn { padding: 4px 8px; border: 1px solid var(--border-mid); background: #fff; border-radius: 4px; font-size: 11px; cursor: pointer; color: #374151; font-weight: 600; }
     .mini-btn:hover { background: #f3f4f6; }
-    .mini-btn.del { color: #dc2626; border-color: #fecaca; }
+    .mini-btn.del { color: var(--danger); border-color: #fecaca; }
 
+    /* 縣市列表 */
     .county-row { margin-bottom: 10px; cursor: pointer; padding: 6px 8px; border-radius: 6px; }
     .county-row:hover { background: #f3f4f6; }
-    .county-header { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; font-weight: 600; color: #374151; }
-    .county-bar { width: 100%; height: 6px; background: #e5e7eb; border-radius: 3px; overflow: hidden; }
+    .county-header { display: flex; justify-content: space-between; align-items: center; font-size: 13px; margin-bottom: 4px; font-weight: 600; color: #374151; }
+    .county-badge { font-size: 10px; background: #d1fae5; color: #065f46; padding: 1px 6px; border-radius: 10px; margin-left: 6px; }
+    .county-bar { width: 100%; height: 6px; background: var(--border-light); border-radius: 3px; overflow: hidden; }
     .county-fill { height: 100%; background: #3b82f6; border-radius: 3px; }
 
-    .tooltip {
-      position: absolute; pointer-events: none; z-index: 20;
-      background: rgba(17, 24, 39, 0.92); color: #fff;
-      padding: 6px 10px; border-radius: 6px; font-size: 12px;
-      display: none; white-space: nowrap;
-    }
-
-    /* 通用彈窗 */
-    .modal-overlay {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 50;
-      display: none; align-items: center; justify-content: center; padding: 16px;
-    }
-    .modal {
-      background: white; border-radius: 14px; width: 100%; max-width: 425px;
-      padding: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.25); max-height: 90vh; overflow-y: auto;
-    }
-    .modal h2 { font-size: 17px; color: #111827; margin-bottom: 4px; }
-    .modal .sub-info { font-size: 12px; color: #2563eb; font-weight: 600; margin-bottom: 12px; }
-
-    .nearby-box {
-      background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 8px;
-      padding: 10px; margin-bottom: 12px;
-    }
+    /* 彈窗與表單 */
+    .tooltip { position: absolute; pointer-events: none; z-index: 20; background: rgba(17,24,39,0.92); color: #fff; padding: 6px 10px; border-radius: 6px; font-size: 12px; display: none; white-space: nowrap; }
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 50; display: none; align-items: center; justify-content: center; padding: 16px; }
+    .modal { background: #fff; border-radius: 14px; width: 100%; max-width: 425px; padding: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.25); max-height: 88dvh; overflow-y: auto; }
+    .modal h2 { font-size: 17px; color: var(--text-main); margin-bottom: 4px; }
+    .modal .sub-info { font-size: 12px; color: var(--primary); font-weight: 600; margin-bottom: 12px; }
+    .nearby-box { background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 8px; padding: 10px; margin-bottom: 12px; }
     .nearby-title { font-size: 11px; color: #0369a1; font-weight: bold; margin-bottom: 6px; display: flex; justify-content: space-between; }
     .nearby-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 110px; overflow-y: auto; }
-    .poi-chip {
-      background: #ffffff; border: 1px solid #7dd3fc; color: #0c4a6e;
-      padding: 4px 10px; border-radius: 16px; font-size: 12px; cursor: pointer;
-    }
-    .poi-chip:hover { background: #0284c7; color: #ffffff; }
-    .poi-chip.selected { background: #2563eb; color: #ffffff; font-weight: bold; }
-
-    .exif-banner {
-      background: #ecfdf5; border: 1px solid #6ee7b7; color: #065f46;
-      padding: 8px 10px; border-radius: 8px; font-size: 11.5px; margin-bottom: 10px;
-      display: none; justify-content: space-between; align-items: center; gap: 6px;
-    }
-
+    .poi-chip { background: #fff; border: 1px solid #7dd3fc; color: #0c4a6e; padding: 4px 10px; border-radius: 16px; font-size: 12px; cursor: pointer; }
+    .poi-chip:hover { background: #0284c7; color: #fff; }
+    .poi-chip.selected { background: var(--primary); color: #fff; font-weight: bold; }
+    .exif-banner { background: #ecfdf5; border: 1px solid #6ee7b7; color: #065f46; padding: 8px 10px; border-radius: 8px; font-size: 11.5px; margin-bottom: 10px; display: none; justify-content: space-between; align-items: center; gap: 6px; }
     .form-group { margin-bottom: 12px; }
     .form-group label { display: block; font-size: 12px; color: #4b5563; margin-bottom: 4px; font-weight: 600; }
-    .form-group input[type="text"], .form-group input[type="date"], .form-group input[type="number"], .form-group input[type="password"], .form-group select, .form-group textarea {
-      width: 100%; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 8px;
-      font-size: 13px; outline: none;
-    }
-    .form-group input:focus, .form-group textarea:focus { border-color: #2563eb; }
-
-    .checkbox-row {
-      display: flex; align-items: center; gap: 8px; background: #eff6ff;
-      border: 1px solid #bfdbfe; padding: 10px; border-radius: 8px; margin-bottom: 12px; cursor: pointer;
-    }
-    .checkbox-row input { width: 16px; height: 16px; cursor: pointer; }
+    .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--border-mid); border-radius: 8px; font-size: 13px; outline: none; }
+    .form-group input:focus, .form-group textarea:focus { border-color: var(--primary); }
+    .checkbox-row { display: flex; align-items: center; gap: 8px; background: #eff6ff; border: 1px solid #bfdbfe; padding: 10px; border-radius: 8px; margin-bottom: 10px; cursor: pointer; }
+    .checkbox-row input { width: 16px; height: 16px; }
     .checkbox-row span { font-size: 12px; font-weight: bold; color: #1e40af; }
 
-    .photo-preview-wrap { position: relative; margin-top: 8px; display: none; }
-    .photo-preview-wrap img { width: 100%; max-height: 160px; object-fit: cover; border-radius: 8px; border: 1px solid #d1d5db; }
-    .remove-photo-btn {
-      position: absolute; top: 6px; right: 6px; background: rgba(220, 38, 38, 0.9);
-      color: white; border: none; border-radius: 6px; padding: 3px 8px; font-size: 11px; cursor: pointer;
-    }
+    /* 多張照片預覽網格 */
+    .modal-photo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+    .modal-photo-item { position: relative; border-radius: 6px; overflow: hidden; border: 1px solid var(--border-mid); height: 80px; }
+    .modal-photo-item img { width: 100%; height: 100%; object-fit: cover; }
+    .remove-photo-btn { position: absolute; top: 3px; right: 3px; background: rgba(220,38,38,0.92); color: #fff; border: none; border-radius: 4px; padding: 1px 5px; font-size: 10px; cursor: pointer; font-weight: bold; }
 
-    .storage-badge-box {
-      background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px;
-      padding: 8px 10px; margin-bottom: 12px; font-size: 11.5px; color: #166534;
-      display: flex; justify-content: space-between; align-items: center;
-    }
-
-    .setting-section { border-top: 1px solid #e5e7eb; padding-top: 12px; margin-top: 12px; }
+    .setting-section { border-top: 1px solid var(--border-light); padding-top: 12px; margin-top: 12px; }
     .setting-section h3 { font-size: 13px; color: #1f2937; margin-bottom: 8px; }
-    .danger-zone {
-      background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 12px; margin-top: 14px;
-    }
+    .storage-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 9px 11px; font-size: 11.5px; color: #334155; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+    .danger-zone { background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 12px; margin-top: 14px; }
     .danger-zone h3 { color: #b91c1c; font-size: 13px; margin-bottom: 6px; }
-
     .modal-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
     .modal-btns button { padding: 8px 16px; border-radius: 8px; border: none; font-size: 13px; font-weight: 600; cursor: pointer; }
     .btn-cancel { background: #f3f4f6; color: #4b5563; }
-    .btn-save { background: #2563eb; color: white; }
-    .btn-danger-solid { background: #dc2626; color: white; width: 100%; padding: 8px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 12px; }
+    .btn-save { background: var(--primary); color: #fff; }
+    .btn-danger-solid { background: var(--danger); color: #fff; padding: 6px 12px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 12px; }
 
-    .gps-pulse {
-      width: 16px; height: 16px; background: #2563eb; border: 3px solid #fff;
-      border-radius: 50%; box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.35);
-    }
-    .zoom-hint {
-      position: absolute; bottom: 24px; left: 16px; z-index: 10;
-      background: rgba(17, 24, 39, 0.8); color: #fff; padding: 6px 12px;
-      border-radius: 20px; font-size: 12px; pointer-events: none;
-    }
+    /* 地圖標記與燈箱 */
+    .spot-marker { font-size: 24px; cursor: pointer; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.45)); user-select: none; position: relative; }
+    .spot-lv-tag { position: absolute; bottom: -4px; right: -6px; background: var(--text-main); color: #fbbf24; font-size: 9px; font-weight: bold; padding: 0 3px; border-radius: 4px; border: 1px solid #f59e0b; }
+    .gps-pulse { width: 16px; height: 16px; background: var(--primary); border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 6px rgba(37,99,235,0.35); }
+    .zoom-hint { position: absolute; bottom: max(24px, env(safe-area-inset-bottom)); left: 16px; z-index: 10; background: rgba(17,24,39,0.8); color: #fff; padding: 6px 12px; border-radius: 20px; font-size: 12px; pointer-events: none; }
     .empty-state { text-align: center; color: #9ca3af; font-size: 13px; padding: 32px 12px; }
-
-    /* 批次匯入報告列表 */
-    .batch-summary-list {
-      max-height: 240px; overflow-y: auto; border: 1px solid #e5e7eb;
-      border-radius: 8px; padding: 8px; background: #f8fafc; margin-top: 8px;
-    }
-    .batch-item {
-      font-size: 12px; padding: 6px 8px; border-bottom: 1px solid #e2e8f0;
-      display: flex; justify-content: space-between; align-items: center; gap: 6px;
-    }
+    .batch-summary-list { max-height: 240px; overflow-y: auto; border: 1px solid var(--border-light); border-radius: 8px; padding: 8px; background: #f8fafc; margin-top: 8px; }
+    .batch-item { font-size: 12px; padding: 6px 8px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
     .batch-item:last-child { border-bottom: none; }
+
+    .lightbox-nav { position: fixed; bottom: 28px; display: flex; gap: 14px; align-items: center; background: rgba(15,23,42,0.85); color: #fff; padding: 8px 16px; border-radius: 24px; font-size: 13px; }
+    .lightbox-nav button { background: #334155; color: #fff; border: none; padding: 4px 12px; border-radius: 14px; cursor: pointer; font-weight: bold; }
+
+    /* === 3D 時光空降回顧模式專屬樣式 === */
+    .preset-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+    .preset-chip {
+      background: #f3f4f6; border: 1px solid var(--border-mid); border-radius: 16px;
+      padding: 5px 11px; font-size: 12px; font-weight: 600; color: #374151; cursor: pointer;
+    }
+    .preset-chip:hover { background: #ede9fe; border-color: #8b5cf6; color: #5b21b6; }
+
+    .replay-hud {
+      position: fixed; top: max(16px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 40;
+      background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(12px);
+      border: 1px solid rgba(245, 158, 11, 0.5); border-radius: 16px;
+      padding: 11px 18px; color: #f8fafc; box-shadow: 0 12px 32px rgba(0,0,0,0.55);
+      display: none; align-items: center; gap: 14px; min-width: 300px; max-width: 94vw;
+    }
+    .hud-date { font-family: monospace; font-size: 17px; font-weight: 900; color: #fbbf24; }
+    .hud-spot { font-size: 12.5px; color: #e2e8f0; font-weight: bold; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 195px; }
+    .hud-counter { margin-left: auto; text-align: right; border-left: 1px solid rgba(255,255,255,0.16); padding-left: 12px; white-space: nowrap; }
+    .hud-counter strong { font-size: 18px; color: #34d399; display: block; line-height: 1.1; }
+    .hud-counter span { font-size: 10px; color: #94a3b8; }
+
+    .replay-controls {
+      position: fixed; bottom: max(22px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 40;
+      background: rgba(15, 23, 42, 0.92); backdrop-filter: blur(12px);
+      border: 1px solid rgba(255,255,255,0.18); border-radius: 30px;
+      padding: 7px 12px; display: none; align-items: center; gap: 6px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.5); max-width: 96vw; overflow-x: auto;
+    }
+    .ctrl-btn {
+      background: rgba(255,255,255,0.12); color: #f8fafc; border: none; border-radius: 18px;
+      padding: 6px 11px; font-size: 12px; font-weight: bold; cursor: pointer; white-space: nowrap;
+    }
+    .ctrl-btn:hover { background: rgba(255,255,255,0.24); }
+    .ctrl-btn.primary { background: linear-gradient(135deg, #f59e0b, #d97706); }
+    .ctrl-btn.active { background: #2563eb; }
+    .ctrl-btn.exit { background: rgba(220, 38, 38, 0.85); }
+
+    /* 天降砲彈圖釘與地表衝擊波 */
+    .drop-anchor { position: relative; width: 0; height: 0; pointer-events: none; }
+    .meteor-trail {
+      position: absolute; bottom: 8px; left: -2px; width: 4px; height: 130px;
+      background: linear-gradient(to top, rgba(251,191,36,0.95), rgba(251,191,36,0));
+      border-radius: 4px; transform-origin: bottom center;
+      animation: trailFade 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .drop-pin {
+      position: absolute; bottom: 0; left: -14px; width: 28px; height: 34px;
+      font-size: 28px; line-height: 1; text-align: center;
+      filter: drop-shadow(0 6px 10px rgba(0,0,0,0.65));
+      animation: pinSlam 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.15) forwards;
+    }
+    .shockwave {
+      position: absolute; top: -18px; left: -18px; width: 36px; height: 36px;
+      border-radius: 50%; border: 3px solid #fbbf24;
+      background: radial-gradient(circle, rgba(251,191,36,0.45) 0%, rgba(251,191,36,0) 70%);
+      animation: waveExpand 0.85s ease-out 0.34s forwards; opacity: 0;
+    }
+    .polaroid-pop {
+      position: absolute; bottom: 38px; left: -54px; width: 108px;
+      background: #fff; padding: 4px 4px 6px; border-radius: 6px;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.5); text-align: center;
+      animation: cardPop 1.35s cubic-bezier(0.16, 1, 0.3, 1) 0.36s forwards;
+      opacity: 0; pointer-events: none;
+    }
+    .polaroid-pop img { width: 100%; height: 56px; object-fit: cover; border-radius: 4px; display: block; }
+    .polaroid-fallback {
+      width: 100%; height: 50px; border-radius: 4px; background: linear-gradient(135deg,#3b82f6,#1d4ed8);
+      display: flex; align-items: center; justify-content: center; font-size: 22px; color: #fff;
+    }
+    .polaroid-label { font-size: 10px; font-weight: bold; color: #1e293b; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    @keyframes pinSlam {
+      0%   { transform: translateY(-420px) scale(1.8); opacity: 0; }
+      65%  { transform: translateY(4px) scale(0.92, 1.08); opacity: 1; }
+      82%  { transform: translateY(-10px) scale(1.04, 0.96); opacity: 1; }
+      100% { transform: translateY(0) scale(1); opacity: 1; }
+    }
+    @keyframes trailFade {
+      0%   { transform: translateY(-420px) scaleY(1.4); opacity: 0.9; }
+      65%  { transform: translateY(0) scaleY(0.3); opacity: 0.8; }
+      100% { transform: translateY(0) scaleY(0); opacity: 0; }
+    }
+    @keyframes waveExpand {
+      0%   { transform: scale(0.3); opacity: 1; border-width: 3px; }
+      100% { transform: scale(2.8); opacity: 0; border-width: 1px; }
+    }
+    @keyframes cardPop {
+      0%   { transform: translateY(10px) scale(0.6); opacity: 0; }
+      18%  { transform: translateY(0) scale(1); opacity: 1; }
+      78%  { transform: translateY(-4px) scale(1); opacity: 1; }
+      100% { transform: translateY(-18px) scale(0.85); opacity: 0; }
+    }
+
+    @media screen and (max-width: 768px) {
+      input[type="text"], input[type="number"], input[type="password"], input[type="date"], select, textarea { font-size: 16px !important; }
+      .panel, .drawer { width: calc(100vw - 24px); max-width: none; top: max(12px, env(safe-area-inset-top)); }
+      .panel { left: 12px; padding: 12px; }
+      .expand-panel-btn { left: 12px; top: max(12px, env(safe-area-inset-top)); }
+      .drawer { right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); }
+    }
   </style>
 </head>
 <body>
@@ -337,7 +327,28 @@
   <div id="rpg-toast" class="rpg-toast">⚔️ 區域探索解鎖！</div>
   <div id="zoom-hint" class="zoom-hint">🔍 放大地圖（Zoom ≥ <span id="hint-zoom-val">10.5</span>）可顯示景點圖釘</div>
 
-  <!-- 收合後顯示的展開懸浮按鈕 -->
+  <!-- 3D 時光空降回顧 HUD 與播放控制列 -->
+  <div class="replay-hud" id="replay-hud">
+    <div>
+      <div class="hud-date" id="hud-date">----/--/--</div>
+      <div class="hud-spot" id="hud-spot">準備啟動 3D 沙盤空降...</div>
+    </div>
+    <div class="hud-counter">
+      <strong id="hud-count">0 / 0</strong>
+      <span>已降落足跡</span>
+    </div>
+  </div>
+
+  <div class="replay-controls" id="replay-controls">
+    <button class="ctrl-btn primary" id="btn-replay-play" onclick="toggleReplayPlay()">⏸ 暫停</button>
+    <button class="ctrl-btn" onclick="restartReplay()">🔄 重播</button>
+    <button class="ctrl-btn active" id="spd-1" onclick="setReplaySpeed(1)">1x</button>
+    <button class="ctrl-btn" id="spd-2" onclick="setReplaySpeed(2)">2x</button>
+    <button class="ctrl-btn" id="spd-4" onclick="setReplaySpeed(4)">4x</button>
+    <button class="ctrl-btn" id="btn-replay-sound" onclick="toggleReplaySound()">🔇 音效</button>
+    <button class="ctrl-btn exit" onclick="exitReplayMode()">✕ 退出</button>
+  </div>
+
   <button class="expand-panel-btn" id="expand-panel-btn" onclick="toggleMainPanel(false)">
     🗺️ 展開探索面板 (<span id="mini-count">0</span>/368)
   </button>
@@ -346,13 +357,12 @@
   <div class="panel" id="main-panel">
     <div class="panel-header">
       <h1>🇹🇼 臺灣旅遊足跡地圖</h1>
-      <div class="panel-header-btns">
+      <div style="display:flex; gap:4px;">
         <button class="icon-btn" onclick="openSettingsModal()" title="系統與迷霧設置">⚙️</button>
         <button class="icon-btn" onclick="toggleMainPanel(true)" title="收合面板至側邊">◀</button>
       </div>
     </div>
 
-    <!-- 地點搜尋直接定位 -->
     <div class="geo-search-box">
       <div class="geo-search-input-wrap">
         <input type="text" class="geo-search-input" id="geo-search-input" placeholder="🔍 搜尋縣市、鄉鎮或景點直接定位..." oninput="handleGeoSearchInput()" onkeydown="if(event.key==='Enter') executeGeoSearch()" />
@@ -362,7 +372,7 @@
       <div class="geo-results" id="geo-results"></div>
     </div>
 
-    <div id="status-msg" class="status-msg">正在初始化資料庫與圖資...</div>
+    <div id="status-msg" class="status-msg">正在載入鄉鎮圖資...</div>
     
     <div class="stats">
       <span>探索度：<strong id="visited-count">0</strong> / 368 (<span id="visited-percent">0%</span>)</span>
@@ -370,12 +380,23 @@
     </div>
     <div class="progress-bar"><div id="progress-fill" class="progress-fill"></div></div>
 
-    <!-- 快捷動作列 -->
     <div class="primary-btns">
       <button class="gps-btn" id="main-gps-btn" onclick="locateCurrentPosition()">📍 定位打卡</button>
-      <button class="photo-checkin-btn" onclick="document.getElementById('batch-photo-input').click()" title="選取相簿照片，自動讀取 GPS 與拍攝時間轉成打卡紀錄">📷 照片打卡</button>
+      <button class="photo-checkin-btn" onclick="$('batch-photo-input').click()" title="選取相簿照片（支援 JPG / PNG / iPhone HEIC），自動讀取 GPS 與拍攝時間">📷 照片打卡</button>
       <button class="drawer-toggle-btn" onclick="toggleDrawer(true)">📊 明細</button>
-      <input type="file" id="batch-photo-input" accept="image/*" multiple style="display:none" onchange="handleBatchPhotoCheckin(event)" />
+      <input type="file" id="batch-photo-input" accept="image/*,.heic,.HEIC" multiple style="display:none" onchange="handleBatchPhotoCheckin(event)" />
+    </div>
+
+    <!-- 時間軸軌跡連線 + 時光回顧入口 -->
+    <div class="route-bar">
+      <label>
+        <input type="checkbox" id="toggle-route-lines" onchange="renderRouteLines()" />
+        <span>🧭 軌跡連線</span>
+      </label>
+      <select id="route-year-filter" onchange="renderRouteLines()" title="篩選特定年份軌跡">
+        <option value="ALL">全部年份</option>
+      </select>
+      <button type="button" class="replay-launch-btn" onclick="openReplaySetupModal()" title="以類 3D 沙盤視角重現旅遊空降歷程">🎬 時光回顧</button>
     </div>
 
     <div class="mode-switch">
@@ -385,15 +406,14 @@
 
     <span class="color-label" id="palette-label">選擇色系（每點 1 次累計造訪，滿 3 次跳深一階）：</span>
     <div class="color-palette" id="palette">
-      <button class="color-btn active" style="background: #ef4444;" data-color="#ef4444" title="紅色系（深度旅遊）"></button>
-      <button class="color-btn" style="background: #8b5cf6;" data-color="#8b5cf6" title="紫色系（一日遊）"></button>
-      <button class="color-btn" style="background: #f59e0b;" data-color="#f59e0b" title="橘黃色系（美食踩點）"></button>
-      <button class="color-btn" style="background: #3b82f6;" data-color="#3b82f6" title="藍色系（出差/路過）"></button>
-      <button class="color-btn" style="background: #10b981;" data-color="#10b981" title="恢復未探索迷霧狀態"></button>
+      <button class="color-btn active" style="background:#ef4444;" data-color="#ef4444" title="紅色系（深度旅遊）"></button>
+      <button class="color-btn" style="background:#8b5cf6;" data-color="#8b5cf6" title="紫色系（一日遊）"></button>
+      <button class="color-btn" style="background:#f59e0b;" data-color="#f59e0b" title="橘黃色系（美食踩點）"></button>
+      <button class="color-btn" style="background:#3b82f6;" data-color="#3b82f6" title="藍色系（出差/路過）"></button>
+      <button class="color-btn" style="background:#10b981;" data-color="#10b981" title="恢復未探索迷霧狀態"></button>
       <input type="color" id="custom-color" value="#ec4899" title="自訂任意色系" />
     </div>
 
-    <!-- 5 階漸層圖例指示條 -->
     <div class="gradient-legend">
       <span>Lv.1 淺</span>
       <div class="legend-steps" id="legend-steps"></div>
@@ -403,12 +423,12 @@
     <div class="actions">
       <button class="btn" onclick="resetView()">全臺視角</button>
       <button class="btn" onclick="exportData()">📤 匯出備份</button>
-      <button class="btn" onclick="document.getElementById('import-file').click()">📥 匯入還原</button>
+      <button class="btn" onclick="$('import-file').click()">📥 匯入還原</button>
       <input type="file" id="import-file" accept=".json" style="display:none" onchange="importData(event)" />
     </div>
   </div>
 
-  <!-- 右側統計明細與編修抽屜 -->
+  <!-- 右側統計明細抽屜 -->
   <div class="drawer" id="stats-drawer">
     <div class="drawer-header">
       <h2>📊 足跡統計與明細編修</h2>
@@ -422,22 +442,69 @@
     <div class="drawer-filter" id="filter-bar">
       <div class="search-input-wrapper">
         <input type="text" id="search-input" placeholder="搜尋縣市、鄉鎮或景點..." oninput="onDrawerSearchInput()" />
-        <button class="clear-search-btn" id="clear-drawer-search" onclick="clearDrawerSearch()" title="清除搜尋">✕</button>
+        <button class="clear-search-btn" id="clear-drawer-search" onclick="clearDrawerSearch()">✕</button>
       </div>
-      <select id="county-filter" onchange="renderDrawerContent()">
-        <option value="">全部縣市</option>
+      <select id="county-filter" onchange="renderDrawerContent()"><option value="">全部縣市</option></select>
+      <select id="photo-filter" onchange="renderDrawerContent()" style="display:none;" title="依照片狀態篩選">
+        <option value="ALL">全部景點</option>
+        <option value="HAS_PHOTO">📸 有照片</option>
+        <option value="NO_PHOTO">📍 待補圖</option>
       </select>
     </div>
     <div class="drawer-body" id="drawer-body"></div>
   </div>
 
-  <!-- 新增 / 編輯景點打卡彈窗 -->
+  <!-- 時光回顧區間設定彈窗 -->
+  <div class="modal-overlay" id="replay-setup-modal">
+    <div class="modal">
+      <h2>🎬 3D 時光空降回顧設定</h2>
+      <div class="sub-info">選擇回顧時間區間，圖釘將依時間序從高空降落至 3D 戰略沙盤</div>
+
+      <div class="preset-chips">
+        <button type="button" class="preset-chip" onclick="applyReplayPreset('THIS_YEAR')">今年足跡</button>
+        <button type="button" class="preset-chip" onclick="applyReplayPreset('LAST_30')">近 30 天</button>
+        <button type="button" class="preset-chip" onclick="applyReplayPreset('LAST_90')">近 3 個月</button>
+        <button type="button" class="preset-chip" onclick="applyReplayPreset('ALL')">全部歷史足跡</button>
+      </div>
+
+      <div style="display:flex; gap:8px;">
+        <div class="form-group" style="flex:1;">
+          <label>起始日期</label>
+          <input type="date" id="replay-start-date" onchange="updateReplayPreviewCount()" />
+        </div>
+        <div class="form-group" style="flex:1;">
+          <label>結束日期</label>
+          <input type="date" id="replay-end-date" onchange="updateReplayPreviewCount()" />
+        </div>
+      </div>
+
+      <div id="replay-match-hint" style="font-size:12px; color:#059669; font-weight:bold; margin-bottom:10px;">
+        計算區間內景點數中...
+      </div>
+
+      <label class="checkbox-row">
+        <input type="checkbox" id="replay-show-polaroid" checked />
+        <span>🖼️ 落地時閃現拍立得照片回憶卡片</span>
+      </label>
+
+      <label class="checkbox-row" style="margin-bottom:0;">
+        <input type="checkbox" id="replay-enable-sound" />
+        <span>🔊 啟用空降插旗音效（可於播放列隨時切換）</span>
+      </label>
+
+      <div class="modal-btns">
+        <button class="btn-cancel" onclick="closeReplaySetupModal()">取消</button>
+        <button class="btn-save" style="background:linear-gradient(135deg,#7c3aed,#5b21b6);" onclick="startTimeReplay()">🚀 開始 3D 回顧</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 景點打卡彈窗 -->
   <div class="modal-overlay" id="spot-modal">
     <div class="modal">
       <h2 id="modal-title">📌 標記旅遊景點</h2>
       <div class="sub-info" id="modal-town-info">所屬區域：判定中...</div>
 
-      <!-- 照片 EXIF 偵測提示列 -->
       <div class="exif-banner" id="modal-exif-banner">
         <span id="modal-exif-text">📷 已讀取照片拍攝資訊</span>
         <button type="button" class="mini-btn" id="apply-exif-gps-btn" style="display:none; color:#059669; border-color:#34d399;" onclick="applyPhotoGpsToModal()">套用照片座標</button>
@@ -452,7 +519,7 @@
       </div>
 
       <div class="form-group">
-        <label>景點 / 地標名稱 *（同日同景點不重複計次，不同日重複打卡將累計並跳階）</label>
+        <label>景點 / 地標名稱 *（同景點重複打卡將累計次數並跳階）</label>
         <input type="text" id="spot-name" placeholder="請輸入景點或地標名稱..." />
       </div>
       <div style="display:flex; gap:8px;">
@@ -470,12 +537,9 @@
         <textarea id="spot-note" rows="2" placeholder="寫下這次出遊的回憶或美食推薦..."></textarea>
       </div>
       <div class="form-group">
-        <label>📷 旅遊照片（IndexedDB 大容量儲存，自動讀取拍攝日期與 GPS）</label>
-        <input type="file" id="spot-photo-input" accept="image/*" onchange="handlePhotoUpload(event)" style="font-size:12px;" />
-        <div class="photo-preview-wrap" id="photo-preview-wrap">
-          <img id="spot-photo-preview" src="" alt="照片預覽" />
-          <button type="button" class="remove-photo-btn" onclick="removeUploadedPhoto()">移除照片</button>
-        </div>
+        <label>📷 旅遊照片（可複選，單一景點最多保存 5 張 · 支援 JPG / PNG / HEIC）</label>
+        <input type="file" id="spot-photo-input" accept="image/*,.heic,.HEIC" multiple onchange="handlePhotoUpload(event)" style="font-size:12px;" />
+        <div class="modal-photo-grid" id="modal-photo-grid"></div>
       </div>
 
       <div class="modal-btns">
@@ -485,7 +549,7 @@
     </div>
   </div>
 
-  <!-- 批次照片匯入結果彈窗 -->
+  <!-- 批次照片結果彈窗 -->
   <div class="modal-overlay" id="batch-result-modal">
     <div class="modal">
       <h2>📷 照片轉打卡紀錄報告</h2>
@@ -497,20 +561,25 @@
     </div>
   </div>
 
-  <!-- 系統設置彈窗 (⚙️ 齒輪) -->
+  <!-- 系統設置彈窗 -->
   <div class="modal-overlay" id="settings-modal">
     <div class="modal">
       <h2>⚙️ 系統與 RPG 迷霧設置</h2>
-      <div class="sub-info">自訂戰爭迷霧、一鍵打卡與安全保護機制</div>
+      <div class="sub-info">自訂戰爭迷霧、手機介面與安全保護（IndexedDB 原生 Blob 儲存）</div>
 
-      <div class="storage-badge-box">
-        <span>💾 資料庫引擎：<strong>IndexedDB 大容量模式</strong></span>
-        <span id="db-usage-label">計算中...</span>
+      <div class="storage-box">
+        <span>💾 本機相簿與足跡用量：</span>
+        <strong id="storage-usage-text" style="color:#0f172a;">計算中...</strong>
       </div>
 
       <label class="checkbox-row">
         <input type="checkbox" id="setting-instant-checkin" onchange="applySettings()" />
         <span>⚡ 啟用「一鍵定位快速打卡」模式（按下定位直接解鎖並標記當下景點，免填表單）</span>
+      </label>
+
+      <label class="checkbox-row">
+        <input type="checkbox" id="setting-auto-collapse" onchange="applySettings()" />
+        <span>📱 手機版打卡 / 上色後自動收合主面板（最大化地圖探索視野）</span>
       </label>
 
       <div class="setting-section" style="border-top:none; padding-top:0; margin-top:0;">
@@ -542,10 +611,9 @@
             <option value="PHOTO2">國土測繪中心 - 正射影像（衛星空照圖）</option>
           </select>
         </div>
-
         <div class="form-group">
           <label>景點圖釘自動顯示的縮放層級（Zoom）：<span id="setting-zoom-val">10.5</span></label>
-          <input type="range" id="setting-pin-zoom" min="7" max="15" step="0.5" value="10.5" oninput="applySettings()" style="width:100%;" />
+          <input type="range" id="setting-pin-zoom" min="7" max="15" step="0.5" value="10.5" oninput="applySettings()" style="width:100%; padding:0;" />
         </div>
       </div>
 
@@ -564,19 +632,16 @@
             <span>🔑 救援復原碼：<strong id="display-recovery-key" style="color:#0f172a; font-family:monospace;">載入中...</strong></span>
             <button type="button" class="mini-btn" onclick="copyRecoveryKey()">複製密鑰</button>
           </div>
-          <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <button type="button" class="mini-btn" id="bind-bio-btn" style="flex:1;" onclick="bindBiometricAuth()">🧬 綁定 FaceID / 指紋</button>
-            <button type="button" class="mini-btn" style="flex:1; color:#2563eb;" onclick="recoverPasswordFlow()">❓ 忘記密碼救援</button>
-          </div>
+          <button type="button" class="mini-btn" style="width:100%; color:#2563eb;" onclick="recoverPasswordFlow()">❓ 忘記密碼（使用救援復原碼重設）</button>
         </div>
       </div>
 
       <div class="danger-zone">
         <h3>⚠️ 危險操作區：全部資料重置</h3>
-        <p style="font-size:11px; color:#7f1d1d; margin-bottom:8px;">將重新封鎖全臺迷霧並清空所有鄉鎮等級、景點圖釘與照片。</p>
+        <p style="font-size:11px; color:#7f1d1d; margin-bottom:8px;">將重新封鎖全臺迷霧、清空所有鄉鎮等級、景點圖釘與照片快取。</p>
         <div style="display:flex; gap:6px;">
           <input type="password" id="reset-pwd-input" placeholder="請輸入重置密碼..." style="flex:1; padding:6px 8px; border:1px solid #fca5a5; border-radius:6px; font-size:12px;" />
-          <button type="button" class="btn-danger-solid" style="width:auto; padding:6px 12px;" onclick="executeProtectedReset()">確認重置</button>
+          <button type="button" class="btn-danger-solid" onclick="executeProtectedReset()">確認重置</button>
         </div>
       </div>
 
@@ -586,393 +651,370 @@
     </div>
   </div>
 
-  <!-- 照片大圖檢視彈窗 -->
-  <div class="modal-overlay" id="photo-lightbox" onclick="this.style.display='none'">
-    <img id="lightbox-img" src="" style="max-width:92vw; max-height:88vh; border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,0.5);" />
+  <!-- 多張照片燈箱輪播 -->
+  <div class="modal-overlay" id="photo-lightbox" onclick="if(event.target===this) closeLightbox()">
+    <img id="lightbox-img" src="" style="max-width:92vw; max-height:82vh; border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,0.5);" />
+    <div class="lightbox-nav" id="lightbox-nav" style="display:none;">
+      <button onclick="stepLightbox(-1)">◀ 上一張</button>
+      <span id="lightbox-counter">1 / 1</span>
+      <button onclick="stepLightbox(1)">下一張 ▶</button>
+    </div>
   </div>
 
   <script>
-    // ==========================================
-    // IndexedDB 大容量本地資料庫封裝模組
-    // ==========================================
-    const IDB_NAME = 'TW_Footprint_DB';
-    const IDB_VERSION = 1;
-    const IDB_STORE = 'kv_store';
-    let idbInstance = null;
+    const $ = id => document.getElementById(id);
+    const FOG_CLEAR_COLOR = '#10b981';
+    const DEFAULT_VIEW = { center: [120.95, 23.75], zoom: 7.5, pitch: 0, bearing: 0 };
+    const REPLAY_VIEW = { center: [120.85, 23.65], zoom: 7.3, pitch: 52, bearing: -12 };
+    const MAX_PHOTOS_PER_SPOT = 5;
 
-    function openFootprintDB() {
-      return new Promise((resolve, reject) => {
-        if (idbInstance) return resolve(idbInstance);
-        if (!window.indexedDB) return reject(new Error('瀏覽器不支援 IndexedDB'));
-        const req = indexedDB.open(IDB_NAME, IDB_VERSION);
-        req.onupgradeneeded = (e) => {
-          const db = e.target.result;
-          if (!db.objectStoreNames.contains(IDB_STORE)) {
-            db.createObjectStore(IDB_STORE);
-          }
-        };
-        req.onsuccess = (e) => {
-          idbInstance = e.target.result;
-          resolve(idbInstance);
-        };
-        req.onerror = (e) => reject(e.target.error);
+    const getLocalDateStr = (d = new Date()) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+    const escHtml = str => String(str || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    const genRecoveryKey = () => 'TW-' + Math.random().toString(36).slice(2, 6).toUpperCase() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase();
+    const isMobileScreen = () => window.innerWidth <= 768;
+
+    function fetchJsonSafe(url, ms = 3500) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), ms);
+      return fetch(url, { signal: ctrl.signal })
+        .then(r => r.ok ? r.json() : null)
+        .catch(() => null)
+        .finally(() => clearTimeout(timer));
+    }
+
+    // --- IndexedDB 原生二進位 Blob 儲存引擎 ---
+    const IDB = (() => {
+      const DB_NAME = 'TaiwanFootprintDB', STORE = 'kv_store';
+      let dbPromise = null;
+      const open = () => dbPromise || (dbPromise = new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      }));
+      return {
+        async get(key) {
+          const db = await open();
+          return new Promise((res, rej) => {
+            const r = db.transaction(STORE, 'readonly').objectStore(STORE).get(key);
+            r.onsuccess = () => res(r.result);
+            r.onerror = () => rej(r.error);
+          });
+        },
+        async set(key, val) {
+          const db = await open();
+          return new Promise((res, rej) => {
+            const tx = db.transaction(STORE, 'readwrite');
+            tx.objectStore(STORE).put(val, key);
+            tx.oncomplete = () => res(true);
+            tx.onerror = () => rej(tx.error);
+          });
+        }
+      };
+    })();
+
+    // Blob 與 Base64 雙向轉換及 ObjectURL 快取池
+    const blobUrlCache = new Map();
+    function getPhotoUrl(item) {
+      if (!item) return '';
+      if (typeof item === 'string') return item;
+      if (item instanceof Blob) {
+        if (!blobUrlCache.has(item)) blobUrlCache.set(item, URL.createObjectURL(item));
+        return blobUrlCache.get(item);
+      }
+      return '';
+    }
+
+    function clearBlobUrlCache() {
+      blobUrlCache.forEach(url => URL.revokeObjectURL(url));
+      blobUrlCache.clear();
+    }
+
+    function revokeSpotPhotoUrls(spot) {
+      normalizeSpotPhotos(spot).forEach(item => {
+        if (item instanceof Blob && blobUrlCache.has(item)) {
+          URL.revokeObjectURL(blobUrlCache.get(item));
+          blobUrlCache.delete(item);
+        }
       });
     }
 
-    async function idbGet(key) {
+    function blobToDataURL(blob) {
+      if (typeof blob === 'string') return Promise.resolve(blob);
+      return new Promise(res => {
+        const r = new FileReader();
+        r.onload = () => res(r.result);
+        r.onerror = () => res('');
+        r.readAsDataURL(blob);
+      });
+    }
+
+    function dataURLToBlob(dataUrl) {
       try {
-        const db = await openFootprintDB();
-        return await new Promise((resolve, reject) => {
-          const tx = db.transaction(IDB_STORE, 'readonly');
-          const req = tx.objectStore(IDB_STORE).get(key);
-          req.onsuccess = () => resolve(req.result);
-          req.onerror = () => reject(req.error);
-        });
-      } catch (e) {
-        return undefined;
+        const [head, body] = dataUrl.split(',');
+        const mime = head.match(/:(.*?);/)?.[1] || 'image/jpeg';
+        const bin = atob(body);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        return new Blob([arr], { type: mime });
+      } catch {
+        return null;
       }
     }
 
-    async function idbSet(key, value) {
-      try {
-        const db = await openFootprintDB();
-        return await new Promise((resolve, reject) => {
-          const tx = db.transaction(IDB_STORE, 'readwrite');
-          const req = tx.objectStore(IDB_STORE).put(value, key);
-          req.onsuccess = () => resolve(true);
-          req.onerror = () => reject(req.error);
-        });
-      } catch (e) {
-        return false;
-      }
+    function normalizeSpotPhotos(spot) {
+      if (Array.isArray(spot.photos)) return spot.photos.filter(Boolean);
+      if (spot.photo) return [spot.photo];
+      return [];
     }
 
-    // ==========================================
-    // 全域狀態與預設設定
-    // ==========================================
-    const FOG_CLEAR_COLOR = '#10b981';
     let appSettings = {
-      basemap: 'EMAP',
-      fogStyle: 'dense',
-      fogColor: '#1e293b',
-      instantCheckin: false,
-      pinVisibleZoom: 10.5,
-      resetPassword: '0000',
-      recoveryKey: '',
-      biometricEnabled: false
+      basemap: 'EMAP', fogStyle: 'dense', fogColor: '#1e293b',
+      instantCheckin: false, autoCollapseMobile: true, pinVisibleZoom: 10.5,
+      resetPassword: '0000', recoveryKey: ''
+    };
+    let visitedRecords = {}, spotRecords = [];
+    let selectedColor = '#ef4444', currentMode = 'paint', activeTab = 'towns';
+    let globalGeoJson = null, townMetaMap = {}, countyTotals = {}, countyStatsCache = [];
+    let spotMarkers = [], gpsMarker = null, searchMarker = null;
+    let pendingSpotData = null, editingSpotId = null, modalPhotoItems = [], detectedPhotoExif = null;
+    let lastGeoResults = [], isMapReady = false, isProcessingPhotos = false;
+    let lightboxPhotos = [], lightboxIndex = 0;
+
+    // 3D 時光空降回顧狀態
+    const replayState = {
+      active: false,
+      playing: false,
+      queue: [],
+      idx: 0,
+      speed: 1,
+      sound: false,
+      showPolaroid: true,
+      markers: [],
+      timer: null,
+      audioCtx: null
     };
 
-    let selectedColor = '#ef4444';
-    let currentMode = 'paint';
-    let activeTab = 'towns';
-
-    let visitedRecords = {};
-    let spotRecords = [];
-    let globalGeoJson = null;
-    let townMetaMap = {};
-    let countyTotals = {};
-    let gpsMarker = null;
-    let searchMarker = null;
-    let pendingSpotData = null;
-    let editingSpotId = null;
-    let currentPhotoBase64 = '';
-    let detectedPhotoExif = null;
-    let activeSpotPopup = null;
-    let isMapLoaded = false;
+    const saveSettings = () => IDB.set('tw_settings_v2', appSettings).catch(() => {});
 
     async function saveAllStorage() {
-      const ok1 = await idbSet('tw_footprint_v1', visitedRecords);
-      const ok2 = await idbSet('tw_spots_v1', spotRecords);
-      if (!ok1 || !ok2) {
-        alert('⚠️ 資料庫寫入異常，建議先點選「匯出備份」保存您的足跡資料！');
+      try {
+        await Promise.all([
+          IDB.set('tw_footprint_v1', visitedRecords),
+          IDB.set('tw_spots_v1', spotRecords)
+        ]);
+        return true;
+      } catch {
+        alert('⚠️ 瀏覽器儲存寫入失敗，請確認裝置剩餘容量是否充足！');
         return false;
       }
-      return true;
     }
 
-    async function saveSettingsStorage() {
-      await idbSet('tw_settings_v2', appSettings);
-    }
-
-    // 啟動時載入 IndexedDB，並自動檢查遷移舊版 localStorage 資料
-    async function initDatabaseAndMigrate() {
+    async function initStorageAndMigrate() {
       try {
-        let dbTowns = await idbGet('tw_footprint_v1');
-        let dbSpots = await idbGet('tw_spots_v1');
-        let dbSettings = await idbGet('tw_settings_v2');
+        let [savedSettings, savedTowns, savedSpots] = await Promise.all([
+          IDB.get('tw_settings_v2'), IDB.get('tw_footprint_v1'), IDB.get('tw_spots_v1')
+        ]);
 
-        // 檢查舊版 localStorage 是否尚有未搬移的紀錄
-        const lsTownsRaw = localStorage.getItem('tw_footprint_v1');
-        const lsSpotsRaw = localStorage.getItem('tw_spots_v1');
-        const lsSettingsRaw = localStorage.getItem('tw_settings_v2');
-
-        let migrated = false;
-        if (dbTowns === undefined && lsTownsRaw) {
-          dbTowns = JSON.parse(lsTownsRaw);
-          await idbSet('tw_footprint_v1', dbTowns);
-          migrated = true;
-        }
-        if (dbSpots === undefined && lsSpotsRaw) {
-          dbSpots = JSON.parse(lsSpotsRaw);
-          await idbSet('tw_spots_v1', dbSpots);
-          migrated = true;
-        }
-        if (dbSettings === undefined && lsSettingsRaw) {
-          dbSettings = JSON.parse(lsSettingsRaw);
-          await idbSet('tw_settings_v2', dbSettings);
-          migrated = true;
-        }
-
-        if (dbTowns && typeof dbTowns === 'object') visitedRecords = dbTowns;
-        if (Array.isArray(dbSpots)) spotRecords = dbSpots;
-        if (dbSettings && typeof dbSettings === 'object') {
-          appSettings = { ...appSettings, ...dbSettings };
-        }
-
-        if (!appSettings.recoveryKey) {
-          appSettings.recoveryKey = 'TW-' + Math.random().toString(36).substring(2, 6).toUpperCase() + '-' + Math.random().toString(36).substring(2, 6).toUpperCase();
-          await saveSettingsStorage();
-        }
-
-        // 清除舊 localStorage 釋放空間（資料已安全寫入 IndexedDB）
-        if (migrated) {
-          localStorage.removeItem('tw_footprint_v1');
-          localStorage.removeItem('tw_spots_v1');
-          localStorage.removeItem('tw_settings_v2');
-          showRpgToast('💾 已自動將舊紀錄無損升級至 IndexedDB 大容量資料庫！');
-        }
-
-        updateGpsButtonUI();
-        if (isMapLoaded) {
-          if (map.getSource('nlsc-emap')) {
-            map.getSource('nlsc-emap').setTiles([
-              `https://wmts.nlsc.gov.tw/wmts/${appSettings.basemap}/default/GoogleMapsCompatible/{z}/{y}/{x}`
-            ]);
+        const migrateLS = async (lsKey, idbKey, cur) => {
+          const raw = localStorage.getItem(lsKey);
+          if (!cur && raw) {
+            const parsed = JSON.parse(raw);
+            await IDB.set(idbKey, parsed);
+            localStorage.removeItem(lsKey);
+            return parsed;
           }
-          syncColorsToMap();
-          renderSpotMarkers();
+          return cur;
+        };
+
+        savedTowns = await migrateLS('tw_footprint_v1', 'tw_footprint_v1', savedTowns);
+        savedSpots = await migrateLS('tw_spots_v1', 'tw_spots_v1', savedSpots);
+        savedSettings = await migrateLS('tw_settings_v2', 'tw_settings_v2', savedSettings);
+
+        if (savedSettings) Object.assign(appSettings, savedSettings);
+        if (!appSettings.recoveryKey) { appSettings.recoveryKey = genRecoveryKey(); await saveSettings(); }
+        if (savedTowns) visitedRecords = savedTowns;
+
+        if (Array.isArray(savedSpots)) {
+          let upgraded = false;
+          spotRecords = savedSpots.map(s => {
+            const rawList = normalizeSpotPhotos(s);
+            const blobList = rawList.map(item => {
+              if (typeof item === 'string' && item.startsWith('data:')) {
+                upgraded = true;
+                return dataURLToBlob(item) || item;
+              }
+              return item;
+            });
+            if ('photo' in s || !Array.isArray(s.photos)) upgraded = true;
+            const { photo, ...rest } = s;
+            return { ...rest, photos: blobList.slice(0, MAX_PHOTOS_PER_SPOT) };
+          });
+          if (upgraded) await IDB.set('tw_spots_v1', spotRecords);
         }
-        updateStats();
-      } catch (err) {
-        console.error('資料庫初始化錯誤:', err);
+      } catch {
+        if (!appSettings.recoveryKey) appSettings.recoveryKey = genRecoveryKey();
+      }
+
+      updateGpsButtonUI();
+      updateRouteYearOptions();
+      if (isMapReady) {
+        if (map.getSource('nlsc-emap')) {
+          map.getSource('nlsc-emap').setTiles([`https://wmts.nlsc.gov.tw/wmts/${appSettings.basemap}/default/GoogleMapsCompatible/{z}/{y}/{x}`]);
+        }
+        $('hint-zoom-val').textContent = appSettings.pinVisibleZoom;
+        syncColorsToMap();
+        renderSpotMarkers();
+        renderRouteLines();
       }
     }
 
-    // --- 5 階顏色漸層計算引擎 ---
-    function getGradientShade(hexColor, level) {
+    // 5 階漸層計算
+    function getGradientShade(hex, level) {
       const lv = Math.max(1, Math.min(5, level));
-      const cleanHex = hexColor.replace('#', '');
-      const r = parseInt(cleanHex.substring(0, 2), 16) || 239;
-      const g = parseInt(cleanHex.substring(2, 4), 16) || 68;
-      const b = parseInt(cleanHex.substring(4, 6), 16) || 68;
-
-      const mixFactors = [0.58, 0.30, 0.0, -0.22, -0.42];
-      const factor = mixFactors[lv - 1];
-
-      let nr, ng, nb;
-      if (factor >= 0) {
-        nr = Math.round(r + (255 - r) * factor);
-        ng = Math.round(g + (255 - g) * factor);
-        nb = Math.round(b + (255 - b) * factor);
-      } else {
-        const dark = 1 + factor;
-        nr = Math.round(r * dark);
-        ng = Math.round(g * dark);
-        nb = Math.round(b * dark);
-      }
-      return `#${[nr, ng, nb].map(x => x.toString(16).padStart(2, '0')).join('')}`;
+      const clean = hex.replace('#', '');
+      const [r, g, b] = [0, 2, 4].map(i => parseInt(clean.slice(i, i + 2), 16) || 128);
+      const factor = [0.58, 0.30, 0.0, -0.22, -0.42][lv - 1];
+      const shade = c => Math.round(factor >= 0 ? c + (255 - c) * factor : c * (1 + factor));
+      return `#${[r, g, b].map(c => shade(c).toString(16).padStart(2, '0')).join('')}`;
     }
 
     function calculateTownLevel(townCode) {
       const rec = visitedRecords[townCode];
       if (!rec) return { level: 0, townCount: 0, spotVisitsTotal: 0 };
-
       const townCount = rec.count || 1;
       const townLv = Math.min(5, Math.ceil(townCount / 3));
-
-      const townSpots = spotRecords.filter(s => s.townCode === townCode);
-      const spotVisitsTotal = townSpots.reduce((sum, s) => sum + (s.visits || 1), 0);
+      const spotVisitsTotal = spotRecords.filter(s => s.townCode === townCode).reduce((sum, s) => sum + (s.visits || 1), 0);
       const spotLv = spotVisitsTotal > 0 ? Math.min(5, Math.ceil(spotVisitsTotal / 2)) : 0;
-
-      const finalLevel = Math.max(1, townLv, spotLv);
-      return { level: finalLevel, townCount, spotVisitsTotal };
+      return { level: Math.max(1, townLv, spotLv), townCount, spotVisitsTotal };
     }
 
     function renderLegendSteps() {
-      const container = document.getElementById('legend-steps');
       const base = selectedColor === FOG_CLEAR_COLOR ? '#ef4444' : selectedColor;
-      container.innerHTML = [1, 2, 3, 4, 5].map(lv =>
+      $('legend-steps').innerHTML = [1, 2, 3, 4, 5].map(lv =>
         `<div class="legend-box" style="background:${getGradientShade(base, lv)};" title="Lv.${lv}"></div>`
       ).join('');
     }
 
     let toastTimer = null;
     function showRpgToast(msg) {
-      const el = document.getElementById('rpg-toast');
+      const el = $('rpg-toast');
       el.textContent = msg;
       el.classList.add('show');
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => el.classList.remove('show'), 3400);
     }
 
-    function updateHatchPattern() {
-      const size = 24;
-      const canvas = document.createElement('canvas');
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext('2d');
+    function maybeAutoCollapsePanel() {
+      if (isMobileScreen() && appSettings.autoCollapseMobile) toggleMainPanel(true);
+    }
 
+    function updateHatchPattern() {
+      const size = 24, canvas = Object.assign(document.createElement('canvas'), { width: size, height: size });
+      const ctx = canvas.getContext('2d');
       ctx.fillStyle = appSettings.fogColor;
       ctx.globalAlpha = 0.78;
       ctx.fillRect(0, 0, size, size);
-
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.25)';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(0, size);
-      ctx.lineTo(size, 0);
-      ctx.moveTo(-size / 2, size / 2);
-      ctx.lineTo(size / 2, -size / 2);
-      ctx.moveTo(size / 2, size * 1.5);
-      ctx.lineTo(size * 1.5, size / 2);
+      ctx.moveTo(0, size); ctx.lineTo(size, 0);
+      ctx.moveTo(-size / 2, size / 2); ctx.lineTo(size / 2, -size / 2);
+      ctx.moveTo(size / 2, size * 1.5); ctx.lineTo(size * 1.5, size / 2);
       ctx.stroke();
-
       const imgData = ctx.getImageData(0, 0, size, size);
-      if (map.hasImage('fog-hatch-pattern')) {
-        map.updateImage('fog-hatch-pattern', imgData);
-      } else {
-        map.addImage('fog-hatch-pattern', imgData);
-      }
-    }
-
-    // 動態建立 WebGL 原生圖釘圖示（鎖定經緯度，不隨 iOS Safari 縮放飄移）
-    function createPinIconImage(isPhoto, level) {
-      const size = 64;
-      const canvas = document.createElement('canvas');
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext('2d');
-
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
-      ctx.shadowBlur = 6;
-      ctx.shadowOffsetY = 3;
-
-      ctx.beginPath();
-      ctx.arc(32, 24, 17, Math.PI * 0.8, Math.PI * 2.2);
-      ctx.lineTo(32, 54);
-      ctx.closePath();
-      ctx.fillStyle = isPhoto ? '#059669' : '#2563eb';
-      ctx.fill();
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = '#ffffff';
-      ctx.stroke();
-
-      ctx.shadowColor = 'transparent';
-
-      ctx.beginPath();
-      ctx.arc(32, 24, 7, 0, Math.PI * 2);
-      ctx.fillStyle = '#ffffff';
-      ctx.fill();
-
-      if (isPhoto) {
-        ctx.beginPath();
-        ctx.arc(32, 24, 3.5, 0, Math.PI * 2);
-        ctx.fillStyle = '#059669';
-        ctx.fill();
-      }
-
-      const tagText = `Lv.${level}`;
-      ctx.fillStyle = '#111827';
-      ctx.strokeStyle = '#f59e0b';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.roundRect(33, 38, 28, 16, 4);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#fbbf24';
-      ctx.font = 'bold 10px -apple-system, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(tagText, 47, 46.5);
-
-      return ctx.getImageData(0, 0, size, size);
-    }
-
-    function ensureSpotIconsRegistered() {
-      [false, true].forEach(isPhoto => {
-        for (let lv = 1; lv <= 5; lv++) {
-          const iconId = `spot-icon-${isPhoto ? 'photo' : 'pin'}-lv${lv}`;
-          if (!map.hasImage(iconId)) {
-            map.addImage(iconId, createPinIconImage(isPhoto, lv), { pixelRatio: 2 });
-          }
-        }
-      });
+      map.hasImage('fog-hatch-pattern') ? map.updateImage('fog-hatch-pattern', imgData) : map.addImage('fog-hatch-pattern', imgData);
     }
 
     const map = new maplibregl.Map({
-      container: 'map',
-      maxZoom: 18,
+      container: 'map', maxZoom: 18, ...DEFAULT_VIEW,
       style: {
         version: 8,
         sources: {
           'nlsc-emap': {
             type: 'raster',
             tiles: [`https://wmts.nlsc.gov.tw/wmts/${appSettings.basemap}/default/GoogleMapsCompatible/{z}/{y}/{x}`],
-            tileSize: 256,
-            maxzoom: 18,
-            attribution: '© 內政部國土測繪中心'
+            tileSize: 256, maxzoom: 18, attribution: '© 內政部國土測繪中心'
           }
         },
         layers: [{ id: 'nlsc-layer', type: 'raster', source: 'nlsc-emap' }]
-      },
-      center: [120.95, 23.75],
-      zoom: 7.5
+      }
     });
-
     map.addControl(new maplibregl.NavigationControl(), 'bottom-right');
 
-    function toggleMainPanel(collapse) {
-      const panel = document.getElementById('main-panel');
-      const expandBtn = document.getElementById('expand-panel-btn');
-      if (collapse) {
-        panel.classList.add('collapsed');
-        expandBtn.style.display = 'flex';
-      } else {
-        panel.classList.remove('collapsed');
-        expandBtn.style.display = 'none';
-      }
+    // 時間軸軌跡連線
+    function updateRouteYearOptions() {
+      const select = $('route-year-filter');
+      const currentVal = select.value;
+      const years = [...new Set(spotRecords.map(s => (s.date || '').slice(0, 4)).filter(y => /^\d{4}$/.test(y)))].sort().reverse();
+      select.innerHTML = `<option value="ALL">全部年份 (${spotRecords.length})</option>` +
+        years.map(y => `<option value="${y}">${y} 年</option>`).join('');
+      if ([...select.options].some(o => o.value === currentVal)) select.value = currentVal;
     }
 
-    function resetView() {
-      map.flyTo({ center: [120.95, 23.75], zoom: 7.5, duration: 800 });
+    function renderRouteLines() {
+      if (!map.getSource('travel-route-src') || replayState.active) return;
+      const enabled = $('toggle-route-lines').checked;
+      const yearFilter = $('route-year-filter').value;
+
+      if (!enabled) {
+        map.getSource('travel-route-src').setData({ type: 'FeatureCollection', features: [] });
+        return;
+      }
+
+      const filtered = spotRecords
+        .filter(s => typeof s.lng === 'number' && typeof s.lat === 'number' && (yearFilter === 'ALL' || (s.date || '').startsWith(yearFilter)))
+        .slice()
+        .sort((a, b) => (a.date || '').localeCompare(b.date || '') || String(a.id).localeCompare(String(b.id)));
+
+      setRouteGeoJson(filtered);
     }
+
+    function setRouteGeoJson(spotList) {
+      if (!map.getSource('travel-route-src')) return;
+      const features = [];
+      if (spotList.length >= 2) {
+        features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: spotList.map(s => [s.lng, s.lat]) } });
+      }
+      spotList.forEach((s, idx) => {
+        features.push({
+          type: 'Feature',
+          properties: { seq: String(idx + 1), name: s.name, date: s.date || '' },
+          geometry: { type: 'Point', coordinates: [s.lng, s.lat] }
+        });
+      });
+      map.getSource('travel-route-src').setData({ type: 'FeatureCollection', features });
+    }
+
+    function toggleMainPanel(collapse) {
+      $('main-panel').classList.toggle('collapsed', collapse);
+      $('expand-panel-btn').style.display = (!replayState.active && collapse) ? 'flex' : 'none';
+    }
+
+    const resetView = () => map.flyTo({ ...DEFAULT_VIEW, duration: 800 });
 
     function setMode(mode) {
       currentMode = mode;
-      document.getElementById('mode-paint').classList.toggle('active', mode === 'paint');
-      document.getElementById('mode-pin').classList.toggle('active', mode === 'pin');
-      document.getElementById('palette-label').innerHTML = mode === 'paint'
+      $('mode-paint').classList.toggle('active', mode === 'paint');
+      $('mode-pin').classList.toggle('active', mode === 'pin');
+      $('palette-label').innerHTML = mode === 'paint'
         ? '選擇色系（每點 1 次累計造訪，滿 3 次跳深一階）：'
         : '📌 <b>點擊模式已開啟</b>：直接點擊地圖上的景點即可標記';
     }
 
     function toggleDrawer(open) {
-      const drawer = document.getElementById('stats-drawer');
-      if (open) {
-        drawer.classList.add('open');
-        renderDrawerContent();
-      } else {
-        drawer.classList.remove('open');
-      }
+      $('stats-drawer').classList.toggle('open', open);
+      if (open) renderDrawerContent();
+      else resetViewportScroll();
     }
 
     function switchTab(tab) {
       activeTab = tab;
-      document.getElementById('tab-towns').classList.toggle('active', tab === 'towns');
-      document.getElementById('tab-spots').classList.toggle('active', tab === 'spots');
-      document.getElementById('tab-counties').classList.toggle('active', tab === 'counties');
-      document.getElementById('filter-bar').style.display = tab === 'counties' ? 'none' : 'flex';
+      ['towns', 'spots', 'counties'].forEach(t => $(`tab-${t}`).classList.toggle('active', t === tab));
+      $('filter-bar').style.display = tab === 'counties' ? 'none' : 'flex';
+      $('photo-filter').style.display = tab === 'spots' ? 'inline-block' : 'none';
       renderDrawerContent();
     }
 
@@ -983,41 +1025,30 @@
         const rec = visitedRecords[key];
         if (rec) {
           const { level } = calculateTownLevel(key);
-          f.properties._isVisited = true;
-          f.properties._level = level;
-          f.properties._fillColor = getGradientShade(rec.color, level);
+          Object.assign(f.properties, { _isVisited: true, _level: level, _fillColor: getGradientShade(rec.color, level) });
         } else {
-          f.properties._isVisited = false;
-          f.properties._level = 0;
-          f.properties._fillColor = appSettings.fogColor;
+          Object.assign(f.properties, { _isVisited: false, _level: 0, _fillColor: appSettings.fogColor });
         }
       });
       map.getSource('taiwan-towns').setData(globalGeoJson);
       applyFogPaintStyle();
       updateStats();
-      if (document.getElementById('stats-drawer').classList.contains('open')) {
-        renderDrawerContent();
-      }
+      updateRouteYearOptions();
+      renderRouteLines();
+      if ($('stats-drawer').classList.contains('open')) renderDrawerContent();
     }
 
     function applyFogPaintStyle() {
-      if (!map.getLayer('towns-fill') || !map.getLayer('towns-fog-hatch')) return;
-      const fogStyle = appSettings.fogStyle;
-
-      let unvisitedOpacity = 0.94;
-      if (fogStyle === 'mist') unvisitedOpacity = 0.55;
-      else if (fogStyle === 'hatch') unvisitedOpacity = 0.0;
-      else if (fogStyle === 'off') unvisitedOpacity = 0.0;
-
+      if (!map.getLayer('towns-fill')) return;
+      const fog = appSettings.fogStyle;
+      const unvisitedOpacity = { dense: 0.94, mist: 0.55, hatch: 0, off: 0 }[fog] ?? 0.94;
       map.setPaintProperty('towns-fill', 'fill-color', ['get', '_fillColor']);
       map.setPaintProperty('towns-fill', 'fill-opacity', [
-        'case',
-        ['boolean', ['get', '_isVisited'], false],
+        'case', ['boolean', ['get', '_isVisited'], false],
         ['interpolate', ['linear'], ['zoom'], 8, 0.72, 13, 0.32],
         unvisitedOpacity
       ]);
-
-      if (fogStyle === 'hatch') {
+      if (fog === 'hatch') {
         updateHatchPattern();
         map.setLayoutProperty('towns-fog-hatch', 'visibility', 'visible');
       } else {
@@ -1025,31 +1056,19 @@
       }
     }
 
-    // 並行啟動 IndexedDB 讀取與地圖載入
-    const dbReadyPromise = initDatabaseAndMigrate();
-
     map.on('load', async () => {
-      const statusEl = document.getElementById('status-msg');
-      await dbReadyPromise;
-
+      const statusEl = $('status-msg');
       updateHatchPattern();
-      ensureSpotIconsRegistered();
       renderLegendSteps();
-      updateGpsButtonUI();
+      await initStorageAndMigrate();
 
       try {
-        const response = await fetch('./taiwan_towns.json');
-        if (!response.ok) throw new Error(`HTTP 錯誤碼: ${response.status}`);
-        const topoData = await response.json();
+        const res = await fetch('./taiwan_towns.json');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const topoData = await res.json();
 
-        const allFeatures = [];
-        Object.keys(topoData.objects).forEach(key => {
-          const fc = topojson.feature(topoData, topoData.objects[key]);
-          if (fc && fc.features) allFeatures.push(...fc.features);
-        });
-
+        const allFeatures = Object.keys(topoData.objects).flatMap(k => topojson.feature(topoData, topoData.objects[k]).features || []);
         const uniqueTownSet = new Set();
-        const countySelect = document.getElementById('county-filter');
 
         allFeatures.forEach((f, idx) => {
           const props = f.properties || {};
@@ -1058,135 +1077,58 @@
           const fullName = `${countyName}${townName}`;
           const townCode = String(props.TOWNCODE || fullName || (idx + 1));
 
+          try { f._bbox = turf.bbox(f); } catch { f._bbox = [-180, -90, 180, 90]; }
+
           if (!uniqueTownSet.has(townCode)) {
             uniqueTownSet.add(townCode);
             countyTotals[countyName] = (countyTotals[countyName] || 0) + 1;
-            try {
-              const centerPt = turf.centerOfMass(f).geometry.coordinates;
-              townMetaMap[townCode] = { code: townCode, county: countyName, town: townName, fullName, center: centerPt };
-            } catch (e) {
-              townMetaMap[townCode] = { code: townCode, county: countyName, town: townName, fullName, center: [120.95, 23.75] };
-            }
+            let centerPt = DEFAULT_VIEW.center;
+            try { centerPt = turf.centerOfMass(f).geometry.coordinates; } catch {}
+            townMetaMap[townCode] = { code: townCode, county: countyName, town: townName, fullName, center: centerPt };
           }
 
-          f.properties = {
-            ...props,
-            _uniqueKey: townCode,
-            _fullName: fullName,
-            _isVisited: false,
-            _level: 0,
-            _fillColor: appSettings.fogColor
-          };
+          f.properties = { ...props, _uniqueKey: townCode, _fullName: fullName, _isVisited: false, _level: 0, _fillColor: appSettings.fogColor };
         });
 
-        Object.keys(countyTotals).forEach(c => {
-          const opt = document.createElement('option');
-          opt.value = c;
-          opt.textContent = c;
-          countySelect.appendChild(opt);
-        });
+        Object.keys(countyTotals).forEach(c => $('county-filter').add(new Option(c, c)));
 
         globalGeoJson = { type: 'FeatureCollection', features: allFeatures };
-        statusEl.textContent = `✅ 全臺 ${uniqueTownSet.size} 區迷霧已就緒（IndexedDB 大容量模式）`;
+        statusEl.textContent = `✅ 全臺 ${uniqueTownSet.size} 區迷霧已就緒，點擊或上傳照片解鎖！`;
 
         map.addSource('taiwan-towns', { type: 'geojson', data: globalGeoJson });
-
+        map.addLayer({ id: 'towns-fill', type: 'fill', source: 'taiwan-towns', paint: { 'fill-color': ['get', '_fillColor'], 'fill-opacity': 0.94 } });
         map.addLayer({
-          id: 'towns-fill',
-          type: 'fill',
-          source: 'taiwan-towns',
-          paint: {
-            'fill-color': ['get', '_fillColor'],
-            'fill-opacity': 0.94
-          }
+          id: 'towns-fog-hatch', type: 'fill', source: 'taiwan-towns',
+          filter: ['==', ['get', '_isVisited'], false], layout: { visibility: 'none' },
+          paint: { 'fill-pattern': 'fog-hatch-pattern', 'fill-opacity': 0.92 }
         });
+        map.addLayer({ id: 'towns-line', type: 'line', source: 'taiwan-towns', paint: { 'line-color': 'rgba(255,255,255,0.45)', 'line-width': 1 } });
 
+        map.addSource('travel-route-src', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
         map.addLayer({
-          id: 'towns-fog-hatch',
-          type: 'fill',
-          source: 'taiwan-towns',
-          filter: ['==', ['get', '_isVisited'], false],
-          layout: { visibility: 'none' },
-          paint: {
-            'fill-pattern': 'fog-hatch-pattern',
-            'fill-opacity': 0.92
-          }
+          id: 'travel-route-line', type: 'line', source: 'travel-route-src',
+          filter: ['==', ['geometry-type'], 'LineString'],
+          paint: { 'line-color': '#f59e0b', 'line-width': 3, 'line-dasharray': [2, 1.5], 'line-opacity': 0.9 }
         });
-
         map.addLayer({
-          id: 'towns-line',
-          type: 'line',
-          source: 'taiwan-towns',
-          paint: { 'line-color': 'rgba(255,255,255,0.45)', 'line-width': 1 }
+          id: 'travel-route-nodes', type: 'circle', source: 'travel-route-src',
+          filter: ['==', ['geometry-type'], 'Point'],
+          paint: { 'circle-radius': 8, 'circle-color': '#2563eb', 'circle-stroke-width': 2, 'circle-stroke-color': '#ffffff' }
         });
-
-        map.addSource('spot-pins-source', {
-          type: 'geojson',
-          data: { type: 'FeatureCollection', features: [] }
-        });
-
         map.addLayer({
-          id: 'spot-pins-layer',
-          type: 'symbol',
-          source: 'spot-pins-source',
-          minzoom: appSettings.pinVisibleZoom,
-          layout: {
-            'icon-image': ['get', 'iconId'],
-            'icon-anchor': 'bottom',
-            'icon-allow-overlap': true,
-            'icon-ignore-placement': true
-          }
+          id: 'travel-route-labels', type: 'symbol', source: 'travel-route-src',
+          filter: ['==', ['geometry-type'], 'Point'],
+          layout: { 'text-field': ['get', 'seq'], 'text-size': 10, 'text-allow-overlap': true },
+          paint: { 'text-color': '#ffffff' }
         });
 
-        map.on('click', 'spot-pins-layer', (e) => {
-          if (!e.features.length) return;
-          e.originalEvent.stopPropagation();
-          const p = e.features[0].properties;
-          const coords = e.features[0].geometry.coordinates.slice();
-          const spot = spotRecords.find(s => s.id === p.id);
-          if (!spot) return;
-
-          const visits = spot.visits || 1;
-          const spotLv = Math.min(5, Math.ceil(visits / 2));
-
-          if (activeSpotPopup) activeSpotPopup.remove();
-          activeSpotPopup = new maplibregl.Popup({ offset: 26 })
-            .setLngLat(coords)
-            .setHTML(`
-              <div style="min-width:190px; max-width:235px; font-family:sans-serif;">
-                <div style="font-weight:bold; font-size:14px; color:#111827; margin-bottom:2px;">
-                  ${spot.name} <span style="background:#fef3c7; color:#b45309; font-size:10px; padding:1px 5px; border-radius:8px;">Lv.${spotLv} · ${visits}次</span>
-                </div>
-                <div style="font-size:11px; color:#2563eb; margin-bottom:4px;">${spot.townName} · ${spot.date || ''}</div>
-                ${spot.photo ? `<img src="${spot.photo}" onclick="viewFullPhoto('${spot.photo}')" style="width:100%; max-height:110px; object-fit:cover; border-radius:6px; margin-bottom:6px; cursor:pointer;" title="點擊放大照片" />` : ''}
-                ${spot.note ? `<div style="font-size:12px; color:#4b5563; margin-bottom:8px; white-space:pre-wrap;">${spot.note}</div>` : ''}
-                <div style="display:flex; gap:6px;">
-                  <button onclick="quickAddSpotVisit('${spot.id}')" style="background:#fef3c7; color:#b45309; border:none; padding:4px 8px; border-radius:4px; font-size:11px; cursor:pointer; font-weight:bold;">+1次</button>
-                  <button onclick="editSpotById('${spot.id}')" style="background:#eff6ff; color:#2563eb; border:none; padding:4px 8px; border-radius:4px; font-size:11px; cursor:pointer; font-weight:bold;">編輯</button>
-                  <button onclick="deleteSpot('${spot.id}')" style="background:#fee2e2; color:#dc2626; border:none; padding:4px 8px; border-radius:4px; font-size:11px; cursor:pointer; font-weight:bold;">刪除</button>
-                </div>
-              </div>
-            `)
-            .addTo(map);
-        });
-
-        map.on('mouseenter', 'spot-pins-layer', () => {
-          map.getCanvas().style.cursor = 'pointer';
-        });
-        map.on('mouseleave', 'spot-pins-layer', () => {
-          map.getCanvas().style.cursor = currentMode === 'pin' ? 'crosshair' : 'pointer';
-        });
-
-        document.getElementById('hint-zoom-val').textContent = appSettings.pinVisibleZoom;
-        isMapLoaded = true;
+        isMapReady = true;
+        $('hint-zoom-val').textContent = appSettings.pinVisibleZoom;
         syncColorsToMap();
         renderSpotMarkers();
 
-        map.on('click', 'towns-fill', async (e) => {
-          const hitPins = map.queryRenderedFeatures(e.point, { layers: ['spot-pins-layer'] });
-          if (hitPins && hitPins.length > 0) return;
-
-          if (!e.features.length) return;
+        map.on('click', 'towns-fill', (e) => {
+          if (replayState.active || !e.features.length) return;
           const props = e.features[0].properties;
           const townCode = props._uniqueKey;
           const fullName = props._fullName || `區域 #${townCode}`;
@@ -1196,76 +1138,49 @@
               delete visitedRecords[townCode];
               statusEl.textContent = `🌫️ 已重新覆蓋迷霧：${fullName}`;
             } else {
-              const isNewUnlock = !visitedRecords[townCode];
-              const prevLv = isNewUnlock ? 0 : calculateTownLevel(townCode).level;
-              const prevCount = isNewUnlock ? 0 : (visitedRecords[townCode].count || 1);
-
+              const isNew = !visitedRecords[townCode];
+              const prevLv = isNew ? 0 : calculateTownLevel(townCode).level;
+              const prevCount = isNew ? 0 : (visitedRecords[townCode].count || 1);
               visitedRecords[townCode] = {
-                name: fullName,
-                county: props.COUNTYNAME || '',
-                color: selectedColor,
-                count: prevCount + 1,
-                updatedAt: new Date().toISOString().split('T')[0]
+                name: fullName, county: props.COUNTYNAME || '', color: selectedColor,
+                count: prevCount + 1, updatedAt: getLocalDateStr()
               };
-
-              const newInfo = calculateTownLevel(townCode);
-              if (isNewUnlock) {
-                showRpgToast(`⚔️ 迷霧驅散！解鎖新區域【${fullName}】`);
-              } else if (newInfo.level > prevLv) {
-                showRpgToast(`⬆️ 等級提升！【${fullName}】達到 Lv.${newInfo.level}`);
-              }
-              statusEl.textContent = `🎨 ${fullName}（造訪 ${newInfo.townCount} 次 · Lv.${newInfo.level}）`;
+              const info = calculateTownLevel(townCode);
+              if (isNew) showRpgToast(`⚔️ 迷霧驅散！解鎖新區域【${fullName}】`);
+              else if (info.level > prevLv) showRpgToast(`⬆️ 等級提升！【${fullName}】達到 Lv.${info.level}`);
+              statusEl.textContent = `🎨 ${fullName}（造訪 ${info.townCount} 次 · Lv.${info.level}）`;
             }
             syncColorsToMap();
-            await saveAllStorage();
+            saveAllStorage();
+            maybeAutoCollapsePanel();
           } else {
-            openSpotModal({
-              lng: e.lngLat.lng,
-              lat: e.lngLat.lat,
-              townCode: townCode,
-              townName: fullName
-            });
+            openSpotModal({ lng: e.lngLat.lng, lat: e.lngLat.lat, townCode, townName: fullName });
           }
         });
 
         map.on('contextmenu', (e) => {
+          if (replayState.active) return;
           e.preventDefault();
-          const lng = e.lngLat.lng;
-          const lat = e.lngLat.lat;
-          const matchedTown = findTownByCoord(lng, lat);
-          openSpotModal({
-            lng, lat,
-            townCode: matchedTown ? matchedTown.townCode : null,
-            townName: matchedTown ? matchedTown.townName : '臺灣周邊海域 / 未分類'
-          });
+          const { lng, lat } = e.lngLat;
+          const m = findTownByCoord(lng, lat);
+          openSpotModal({ lng, lat, townCode: m?.townCode || null, townName: m?.townName || '臺灣周邊海域 / 未分類' });
         });
 
-        const tooltip = document.getElementById('tooltip');
+        const tooltip = $('tooltip');
         map.on('mousemove', 'towns-fill', (e) => {
+          if (replayState.active) { tooltip.style.display = 'none'; return; }
           map.getCanvas().style.cursor = currentMode === 'pin' ? 'crosshair' : 'pointer';
-          if (e.features.length > 0) {
-            const props = e.features[0].properties;
-            const code = props._uniqueKey;
-            const rec = visitedRecords[code];
-            let statusText = '🌫️ 迷霧區域（點擊解鎖）';
-            if (rec) {
-              const info = calculateTownLevel(code);
-              statusText = `✅ Lv.${info.level}（鄉鎮 ${info.townCount} 次 / 景點 ${info.spotVisitsTotal} 次）`;
-            }
-            tooltip.style.display = 'block';
-            tooltip.style.left = `${e.point.x + 12}px`;
-            tooltip.style.top = `${e.point.y + 12}px`;
-            tooltip.textContent = currentMode === 'pin'
-              ? `📌 點擊標記此處景點（${props._fullName}）`
-              : `${props._fullName} ｜ ${statusText}`;
-          }
+          if (!e.features.length) return;
+          const props = e.features[0].properties;
+          const code = props._uniqueKey;
+          const statusText = visitedRecords[code]
+            ? (() => { const i = calculateTownLevel(code); return `✅ Lv.${i.level}（鄉鎮 ${i.townCount} 次 / 景點 ${i.spotVisitsTotal} 次）`; })()
+            : '🌫️ 迷霧區域（點擊解鎖）';
+          Object.assign(tooltip.style, { display: 'block', left: `${e.point.x + 12}px`, top: `${e.point.y + 12}px` });
+          tooltip.textContent = currentMode === 'pin' ? `📌 點擊標記此處景點（${props._fullName}）` : `${props._fullName} ｜ ${statusText}`;
         });
 
-        map.on('mouseleave', 'towns-fill', () => {
-          map.getCanvas().style.cursor = '';
-          tooltip.style.display = 'none';
-        });
-
+        map.on('mouseleave', 'towns-fill', () => { map.getCanvas().style.cursor = ''; tooltip.style.display = 'none'; });
         map.on('zoom', updateMarkerVisibility);
 
       } catch (err) {
@@ -1274,822 +1189,923 @@
       }
     });
 
-    // --- 照片 EXIF 讀取與壓縮共用引擎 ---
+    // ==========================================
+    // 3D 時光空降回顧模式（砲彈天降 + 衝擊波 + 拍立得快閃）
+    // ==========================================
+    function openReplaySetupModal() {
+      if (!spotRecords.length) {
+        alert('尚無任何景點打卡紀錄，請先打卡或匯入照片後再啟動時光回顧！');
+        return;
+      }
+      applyReplayPreset('THIS_YEAR');
+      $('replay-setup-modal').style.display = 'flex';
+    }
+
+    function closeReplaySetupModal() {
+      $('replay-setup-modal').style.display = 'none';
+      resetViewportScroll();
+    }
+
+    function applyReplayPreset(type) {
+      const today = new Date();
+      const endStr = getLocalDateStr(today);
+      let startStr = '';
+
+      if (type === 'THIS_YEAR') {
+        startStr = `${today.getFullYear()}-01-01`;
+      } else if (type === 'LAST_30') {
+        const d = new Date(today);
+        d.setDate(d.getDate() - 30);
+        startStr = getLocalDateStr(d);
+      } else if (type === 'LAST_90') {
+        const d = new Date(today);
+        d.setDate(d.getDate() - 90);
+        startStr = getLocalDateStr(d);
+      } else {
+        const dates = spotRecords.map(s => s.date).filter(Boolean).sort();
+        startStr = dates[0] || `${today.getFullYear()}-01-01`;
+      }
+
+      $('replay-start-date').value = startStr;
+      $('replay-end-date').value = endStr;
+      updateReplayPreviewCount();
+    }
+
+    function getFilteredReplaySpots() {
+      const start = $('replay-start-date').value || '0000-01-01';
+      const end = $('replay-end-date').value || '9999-12-31';
+      return spotRecords
+        .filter(s => typeof s.lng === 'number' && typeof s.lat === 'number' && (!s.date || (s.date >= start && s.date <= end)))
+        .slice()
+        .sort((a, b) => (a.date || '').localeCompare(b.date || '') || String(a.id).localeCompare(String(b.id)));
+    }
+
+    function updateReplayPreviewCount() {
+      const list = getFilteredReplaySpots();
+      const hint = $('replay-match-hint');
+      if (list.length) {
+        hint.style.color = '#059669';
+        hint.textContent = `✅ 區間內共有 ${list.length} 處打卡足跡可進行 3D 空降回顧`;
+      } else {
+        hint.style.color = '#dc2626';
+        hint.textContent = '⚠️ 此日期區間內沒有打卡景點，請調整起訖日期';
+      }
+    }
+
+    function playDropSound() {
+      if (!replayState.sound) return;
+      try {
+        if (!replayState.audioCtx) replayState.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const ctx = replayState.audioCtx;
+        if (ctx.state === 'suspended') ctx.resume();
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(115, now + 0.17);
+        gain.gain.setValueAtTime(0.15, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.22);
+      } catch {}
+    }
+
+    function clearReplayMarkers() {
+      replayState.markers.forEach(m => m.remove());
+      replayState.markers = [];
+    }
+
+    function startTimeReplay() {
+      const queue = getFilteredReplaySpots();
+      if (!queue.length) {
+        alert('此日期區間內無打卡足跡，請重新選擇區間！');
+        return;
+      }
+
+      replayState.active = true;
+      replayState.playing = true;
+      replayState.queue = queue;
+      replayState.idx = 0;
+      replayState.showPolaroid = $('replay-show-polaroid').checked;
+      replayState.sound = $('replay-enable-sound').checked;
+
+      closeReplaySetupModal();
+      $('stats-drawer').classList.remove('open');
+      $('main-panel').classList.add('collapsed');
+      $('expand-panel-btn').style.display = 'none';
+      $('zoom-hint').style.display = 'none';
+
+      // 暫時隱藏日常靜態圖釘，改由空降圖釘接手演出
+      spotMarkers.forEach(m => m.getElement().style.display = 'none');
+      clearReplayMarkers();
+      setRouteGeoJson([]);
+
+      // 顯示電影 HUD 與控制列
+      $('replay-hud').style.display = 'flex';
+      $('replay-controls').style.display = 'flex';
+      $('btn-replay-play').textContent = '⏸ 暫停';
+      $('hud-date').textContent = queue[0].date || getLocalDateStr();
+      $('hud-spot').textContent = '戰略沙盤就位，即將開始空降...';
+      $('hud-count').textContent = `0 / ${queue.length}`;
+
+      const soundBtn = $('btn-replay-sound');
+      soundBtn.textContent = replayState.sound ? '🔊 音效' : '🔇 音效';
+      soundBtn.classList.toggle('active', replayState.sound);
+
+      // 視角回到臺灣置中並傾斜為類 3D 沙盤
+      map.easeTo({ ...REPLAY_VIEW, duration: 950 });
+      clearTimeout(replayState.timer);
+      replayState.timer = setTimeout(dropNextReplayPin, 800);
+    }
+
+    function dropNextReplayPin() {
+      if (!replayState.active || !replayState.playing) return;
+
+      if (replayState.idx >= replayState.queue.length) {
+        replayState.playing = false;
+        $('btn-replay-play').textContent = '▶️ 播畢';
+        $('hud-spot').textContent = '🎉 足跡回顧空降完畢（可自由旋轉檢視）';
+        return;
+      }
+
+      const spot = replayState.queue[replayState.idx];
+      $('hud-date').textContent = spot.date || '未知日期';
+      $('hud-spot').textContent = `${spot.townName ? spot.townName + ' · ' : ''}${spot.name}`;
+      $('hud-count').textContent = `${replayState.idx + 1} / ${replayState.queue.length}`;
+
+      const photos = normalizeSpotPhotos(spot);
+      const coverUrl = photos.length ? getPhotoUrl(photos[0]) : '';
+      const polaroidHtml = replayState.showPolaroid ? `
+        <div class="polaroid-pop">
+          ${coverUrl ? `<img src="${coverUrl}" alt="" />` : `<div class="polaroid-fallback">📍</div>`}
+          <div class="polaroid-label">${escHtml(spot.name)}</div>
+        </div>` : '';
+
+      const wrapper = document.createElement('div');
+      wrapper.className = 'drop-anchor';
+      wrapper.innerHTML = `
+        <div class="shockwave"></div>
+        <div class="meteor-trail"></div>
+        <div class="drop-pin">${coverUrl ? '📸' : '📍'}</div>
+        ${polaroidHtml}
+      `;
+
+      const marker = new maplibregl.Marker({ element: wrapper, anchor: 'bottom' })
+        .setLngLat([spot.lng, spot.lat])
+        .addTo(map);
+      replayState.markers.push(marker);
+
+      setTimeout(playDropSound, Math.round(320 / replayState.speed));
+      replayState.idx++;
+      setRouteGeoJson(replayState.queue.slice(0, replayState.idx));
+
+      // 依據景點總數自動微調降落節奏，若數量多則更像密集暴雨
+      const baseGap = replayState.queue.length > 35 ? 240 : 420;
+      replayState.timer = setTimeout(dropNextReplayPin, Math.round(baseGap / replayState.speed));
+    }
+
+    function toggleReplayPlay() {
+      if (!replayState.active) return;
+      if (replayState.idx >= replayState.queue.length) {
+        restartReplay();
+        return;
+      }
+      replayState.playing = !replayState.playing;
+      $('btn-replay-play').textContent = replayState.playing ? '⏸ 暫停' : '▶️ 繼續';
+      if (replayState.playing) dropNextReplayPin();
+      else clearTimeout(replayState.timer);
+    }
+
+    function restartReplay() {
+      if (!replayState.active) return;
+      clearTimeout(replayState.timer);
+      clearReplayMarkers();
+      setRouteGeoJson([]);
+      replayState.idx = 0;
+      replayState.playing = true;
+      $('btn-replay-play').textContent = '⏸ 暫停';
+      $('hud-count').textContent = `0 / ${replayState.queue.length}`;
+      map.easeTo({ ...REPLAY_VIEW, duration: 850 });
+      replayState.timer = setTimeout(dropNextReplayPin, 650);
+    }
+
+    function setReplaySpeed(mult) {
+      replayState.speed = mult;
+      [1, 2, 4].forEach(s => $(`spd-${s}`).classList.toggle('active', s === mult));
+    }
+
+    function toggleReplaySound() {
+      replayState.sound = !replayState.sound;
+      const btn = $('btn-replay-sound');
+      btn.textContent = replayState.sound ? '🔊 音效' : '🔇 音效';
+      btn.classList.toggle('active', replayState.sound);
+      if (replayState.sound) playDropSound();
+    }
+
+    function exitReplayMode() {
+      clearTimeout(replayState.timer);
+      replayState.active = false;
+      replayState.playing = false;
+      clearReplayMarkers();
+
+      $('replay-hud').style.display = 'none';
+      $('replay-controls').style.display = 'none';
+      $('main-panel').classList.remove('collapsed');
+      $('expand-panel-btn').style.display = 'none';
+
+      // 恢復日常 2D 視角、圖釘與軌跡設定
+      map.easeTo({ ...DEFAULT_VIEW, duration: 850 });
+      updateMarkerVisibility();
+      renderRouteLines();
+    }
+
+    // --- 照片 EXIF 與 HEIC 自動轉為原生壓縮 Blob ---
     async function extractPhotoExif(file) {
       let lat = null, lng = null, dateStr = null;
-      try {
-        if (window.exifr) {
-          const gps = await exifr.gps(file).catch(() => null);
-          if (gps && typeof gps.latitude === 'number' && typeof gps.longitude === 'number' && !isNaN(gps.latitude) && !isNaN(gps.longitude)) {
-            lat = gps.latitude;
-            lng = gps.longitude;
+      if (window.exifr) {
+        try {
+          const gps = await exifr.gps(file);
+          if (gps && typeof gps.latitude === 'number' && typeof gps.longitude === 'number') {
+            lat = gps.latitude; lng = gps.longitude;
           }
-          const meta = await exifr.parse(file, ['DateTimeOriginal', 'CreateDate', 'ModifyDate']).catch(() => null);
+          const meta = await exifr.parse(file, ['DateTimeOriginal', 'CreateDate', 'ModifyDate']);
           const rawDate = meta && (meta.DateTimeOriginal || meta.CreateDate || meta.ModifyDate);
-          if (rawDate instanceof Date && !isNaN(rawDate)) {
-            const yyyy = rawDate.getFullYear();
-            const mm = String(rawDate.getMonth() + 1).padStart(2, '0');
-            const dd = String(rawDate.getDate()).padStart(2, '0');
-            dateStr = `${yyyy}-${mm}-${dd}`;
-          }
-        }
-      } catch (e) {}
-
-      if (!dateStr && file.lastModified) {
-        const d = new Date(file.lastModified);
-        dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          if (rawDate instanceof Date && !isNaN(rawDate)) dateStr = getLocalDateStr(rawDate);
+        } catch {}
       }
+      if (!dateStr && file.lastModified) dateStr = getLocalDateStr(new Date(file.lastModified));
       return { lat, lng, dateStr };
     }
 
-    function compressImageFile(file) {
-      return new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onload = (e) => {
-          const img = new Image();
-          img.onload = () => {
-            const canvas = document.createElement('canvas');
-            const MAX_WIDTH = 960; // IndexedDB 大容量模式下可提升畫質至 960px
-            let width = img.width;
-            let height = img.height;
-            if (width > MAX_WIDTH) {
-              height = Math.round((height * MAX_WIDTH) / width);
-              width = MAX_WIDTH;
-            }
-            canvas.width = width;
-            canvas.height = height;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0, width, height);
-            resolve(canvas.toDataURL('image/jpeg', 0.78));
-          };
-          img.onerror = () => resolve('');
-          img.src = e.target.result;
+    async function compressImageToBlob(file) {
+      let targetBlob = file;
+      const isHeic = /\.heic$/i.test(file.name) || file.type === 'image/heic' || file.type === 'image/heif';
+      if (isHeic && window.heic2any) {
+        try {
+          const converted = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.78 });
+          targetBlob = Array.isArray(converted) ? converted[0] : converted;
+        } catch {
+          return null;
+        }
+      }
+
+      return new Promise(resolve => {
+        const objUrl = URL.createObjectURL(targetBlob);
+        const img = new Image();
+        img.onload = () => {
+          const MAX_W = 900;
+          let { width: w, height: h } = img;
+          if (w > MAX_W) { h = Math.round((h * MAX_W) / w); w = MAX_W; }
+          const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h });
+          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+          URL.revokeObjectURL(objUrl);
+          canvas.toBlob(outBlob => {
+            canvas.width = canvas.height = 0;
+            resolve(outBlob || null);
+          }, 'image/jpeg', 0.75);
         };
-        reader.onerror = () => resolve('');
-        reader.readAsDataURL(file);
+        img.onerror = () => { URL.revokeObjectURL(objUrl); resolve(null); };
+        img.src = objUrl;
       });
     }
 
-    // --- 批次上傳照片自動轉打卡紀錄 ---
+    // --- 批次照片轉打卡 ---
     async function handleBatchPhotoCheckin(event) {
+      if (isProcessingPhotos) return;
       const files = Array.from(event.target.files || []);
-      if (files.length === 0) return;
+      if (!files.length) return;
 
-      const statusEl = document.getElementById('status-msg');
+      isProcessingPhotos = true;
+      const statusEl = $('status-msg');
       statusEl.className = 'status-msg';
-      statusEl.textContent = `📷 正在解析 ${files.length} 張照片的 GPS 與拍攝時間...`;
-
       const reportItems = [];
-      let successCount = 0;
-      let lastSuccessCoord = null;
-      let fallbackManualPhoto = null;
+      const poiCache = new Map();
+      let successCount = 0, lastCoord = null, fallbackPhoto = null;
 
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        statusEl.textContent = `📷 處理中 (${i + 1}/${files.length})：${file.name}`;
+      try {
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
+          statusEl.textContent = `📷 處理中 (${i + 1}/${files.length})：${file.name}`;
+          const exif = await extractPhotoExif(file);
+          const photoBlob = await compressImageToBlob(file);
 
-        const exif = await extractPhotoExif(file);
-        const compressedBase64 = await compressImageFile(file);
-
-        if (!compressedBase64) {
-          reportItems.push({ file: file.name, status: '❌ 格式不支援（如 HEIC 請先轉 JPG）', ok: false });
-          continue;
-        }
-
-        if (exif.lat !== null && exif.lng !== null) {
-          const matchedTown = findTownByCoord(exif.lng, exif.lat);
-          const townCode = matchedTown ? matchedTown.townCode : null;
-          const townName = matchedTown ? matchedTown.townName : '臺灣周邊區域';
-
-          const pois = await queryClosestLandmark(exif.lat, exif.lng);
-          const spotName = (pois.length > 0 && pois[0].dist <= 250)
-            ? pois[0].name
-            : `${townName} 照片足跡`;
-          const targetDate = exif.dateStr || new Date().toISOString().split('T')[0];
-
-          const result = await recordOrIncrementSpot({
-            name: spotName,
-            date: targetDate,
-            visits: 1,
-            note: `📷 照片自動打卡（${file.name}）`,
-            photo: compressedBase64,
-            lng: exif.lng,
-            lat: exif.lat,
-            townCode,
-            townName
-          }, true);
-
-          if (!result.saved) {
-            reportItems.push({ file: file.name, status: '⚠️ 資料庫寫入失敗', ok: false });
-            break;
+          if (!photoBlob) {
+            reportItems.push({ file: file.name, status: '❌ 無法解析圖片格式', ok: false });
+            continue;
           }
 
-          successCount++;
-          lastSuccessCoord = [exif.lng, exif.lat];
-          const dedupNote = result.sameDayMerged ? '（同日合併，不重複計次）' : '';
-          reportItems.push({
-            file: file.name,
-            status: `✅ ${townName} · ${spotName} (${targetDate})${dedupNote}`,
-            ok: true
-          });
-        } else {
-          reportItems.push({
-            file: file.name,
-            status: `⚠️ 無 GPS 定位資訊（LINE 轉傳或相機未開定位）`,
-            ok: false
-          });
-          if (!fallbackManualPhoto) {
-            fallbackManualPhoto = { base64: compressedBase64, dateStr: exif.dateStr, fileName: file.name };
+          if (exif.lat !== null && exif.lng !== null) {
+            const matched = findTownByCoord(exif.lng, exif.lat);
+            const townCode = matched?.townCode || null;
+            const townName = matched?.townName || '臺灣周邊區域';
+
+            const cacheKey = `${exif.lat.toFixed(3)},${exif.lng.toFixed(3)}`;
+            let pois = poiCache.get(cacheKey);
+            if (!pois) {
+              pois = await queryClosestLandmark(exif.lat, exif.lng);
+              poiCache.set(cacheKey, pois);
+            }
+            const spotName = (pois.length && pois[0].dist <= 250) ? pois[0].name : `${townName} 照片足跡`;
+
+            const saved = await recordOrIncrementSpot({
+              name: spotName, date: exif.dateStr || getLocalDateStr(), visits: 1,
+              note: `📷 照片自動打卡（${file.name}）`, newPhotos: [photoBlob],
+              lng: exif.lng, lat: exif.lat, townCode, townName
+            }, true);
+
+            if (!saved) {
+              reportItems.push({ file: file.name, status: '⚠️ 儲存寫入失敗，停止匯入', ok: false });
+              break;
+            }
+            successCount++;
+            lastCoord = [exif.lng, exif.lat];
+            reportItems.push({ file: file.name, status: `✅ ${townName} · ${spotName} (${exif.dateStr || '今日'})`, ok: true });
+          } else {
+            reportItems.push({ file: file.name, status: '⚠️ 無 GPS 定位資訊（LINE 轉傳或相機未開定位）', ok: false });
+            if (!fallbackPhoto) fallbackPhoto = { blob: photoBlob, dateStr: exif.dateStr };
           }
         }
+      } finally {
+        isProcessingPhotos = false;
+        event.target.value = '';
+        resetViewportScroll();
       }
 
-      event.target.value = '';
-      statusEl.textContent = `📷 照片匯入完成：成功處理 ${successCount} / ${files.length} 張`;
+      syncColorsToMap();
+      renderSpotMarkers();
+      statusEl.textContent = `📷 照片匯入完成：成功自動打卡 ${successCount} / ${files.length} 張`;
 
-      if (lastSuccessCoord) {
-        map.flyTo({ center: lastSuccessCoord, zoom: 13.5, duration: 1200 });
-      }
+      if (lastCoord) map.flyTo({ center: lastCoord, zoom: 13.5, duration: 1200 });
 
-      if (files.length === 1 && successCount === 0 && fallbackManualPhoto) {
-        const center = map.getCenter();
-        const matchedTown = findTownByCoord(center.lng, center.lat);
-        openSpotModal({
-          lng: center.lng,
-          lat: center.lat,
-          townCode: matchedTown ? matchedTown.townCode : null,
-          townName: matchedTown ? matchedTown.townName : '請點擊地圖選擇區域'
-        }, null, '', fallbackManualPhoto);
+      if (files.length === 1 && successCount === 0 && fallbackPhoto) {
+        const c = map.getCenter();
+        const m = findTownByCoord(c.lng, c.lat);
+        openSpotModal({ lng: c.lng, lat: c.lat, townCode: m?.townCode || null, townName: m?.townName || '請點擊地圖選擇區域' }, null, '', fallbackPhoto);
         showRpgToast('⚠️ 此照片不含 GPS 座標，請手動指定景點名稱與位置');
         return;
       }
 
-      document.getElementById('batch-summary-subtitle').textContent = `成功處理 ${successCount} 筆足跡，略過 ${files.length - successCount} 筆無 GPS 照片`;
-      document.getElementById('batch-summary-list').innerHTML = reportItems.map(item => `
+      $('batch-summary-subtitle').textContent = `成功自動轉換 ${successCount} 筆足跡，略過 ${files.length - successCount} 筆無 GPS 照片`;
+      $('batch-summary-list').innerHTML = reportItems.map(it => `
         <div class="batch-item">
-          <span style="font-weight:bold; color:#1f2937; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:130px;" title="${item.file}">${item.file}</span>
-          <span style="color:${item.ok ? '#059669' : '#d97706'}; font-size:11px; text-align:right;">${item.status}</span>
+          <span style="font-weight:bold; color:#1f2937; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:135px;" title="${escHtml(it.file)}">${escHtml(it.file)}</span>
+          <span style="color:${it.ok ? '#059669' : '#d97706'}; font-size:11px; text-align:right;">${escHtml(it.status)}</span>
         </div>
       `).join('');
-      document.getElementById('batch-result-modal').style.display = 'flex';
+      $('batch-result-modal').style.display = 'flex';
     }
 
     function closeBatchResultModal() {
-      document.getElementById('batch-result-modal').style.display = 'none';
+      $('batch-result-modal').style.display = 'none';
+      resetViewportScroll();
     }
 
-    // --- 地點搜尋直接定位 ---
+    // 地點搜尋
     let searchTimer = null;
     function handleGeoSearchInput() {
-      const val = document.getElementById('geo-search-input').value.trim();
-      document.getElementById('geo-clear-btn').style.display = val ? 'block' : 'none';
-      if (!val) {
-        document.getElementById('geo-results').style.display = 'none';
-        return;
-      }
+      const val = $('geo-search-input').value.trim();
+      $('geo-clear-btn').style.display = val ? 'block' : 'none';
+      if (!val) { $('geo-results').style.display = 'none'; return; }
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => executeGeoSearch(true), 350);
     }
 
     function clearGeoSearch() {
-      document.getElementById('geo-search-input').value = '';
-      document.getElementById('geo-clear-btn').style.display = 'none';
-      document.getElementById('geo-results').style.display = 'none';
-      if (searchMarker) {
-        searchMarker.remove();
-        searchMarker = null;
-      }
+      $('geo-search-input').value = '';
+      $('geo-clear-btn').style.display = 'none';
+      $('geo-results').style.display = 'none';
+      if (searchMarker) { searchMarker.remove(); searchMarker = null; }
+      resetViewportScroll();
     }
 
     async function executeGeoSearch(isAutoComplete = false) {
-      const query = document.getElementById('geo-search-input').value.trim();
-      const resultsEl = document.getElementById('geo-results');
+      const query = $('geo-search-input').value.trim();
+      const resultsEl = $('geo-results');
       if (!query) return;
 
-      const matches = [];
-      Object.values(townMetaMap).forEach(t => {
-        if (t.fullName.includes(query) || t.town.includes(query)) {
-          matches.push({
-            title: `🏙️ ${t.fullName}（行政區）`,
-            sub: '直接飛躍至該鄉鎮中心',
-            lng: t.center[0],
-            lat: t.center[1],
-            zoom: 12,
-            townCode: t.code,
-            townName: t.fullName
-          });
+      const matches = Object.values(townMetaMap)
+        .filter(t => t.fullName.includes(query) || t.town.includes(query))
+        .map(t => ({ title: `🏙️ ${t.fullName}（行政區）`, sub: '直接飛躍至該鄉鎮中心', lng: t.center[0], lat: t.center[1], zoom: 12, rawName: t.fullName }));
+
+      const data = await fetchJsonSafe(`https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&lat=23.7&lon=120.9&limit=6`);
+      (data?.features || []).forEach(f => {
+        const p = f.properties || {}, c = f.geometry.coordinates;
+        if (c[0] >= 118 && c[0] <= 123 && c[1] >= 21 && c[1] <= 26.6) {
+          const title = p.name || query;
+          const sub = [p.county, p.city, p.district, p.street].filter(Boolean).join(' ') || '臺灣地點';
+          matches.push({ title: `📍 ${title}`, sub, lng: c[0], lat: c[1], zoom: 14.5, rawName: title });
         }
       });
 
-      try {
-        const controller = new AbortController();
-        setTimeout(() => controller.abort(), 3500);
-        const res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&lat=23.7&lon=120.9&limit=6`, { signal: controller.signal });
-        if (res.ok) {
-          const data = await res.json();
-          (data.features || []).forEach(f => {
-            const p = f.properties || {};
-            const c = f.geometry.coordinates;
-            if (c[0] >= 118 && c[0] <= 123 && c[1] >= 21 && c[1] <= 26.6) {
-              const title = p.name || query;
-              const sub = [p.county, p.city, p.district, p.street].filter(Boolean).join(' ') || '臺灣地點';
-              matches.push({ title: `📍 ${title}`, sub, lng: c[0], lat: c[1], zoom: 14.5, rawName: title });
-            }
-          });
-        }
-      } catch (e) {}
-
-      if (matches.length === 0) {
-        resultsEl.innerHTML = `<div class="geo-result-item" style="color:#6b7280;">找不到「${query}」相關地點</div>`;
+      lastGeoResults = matches.slice(0, 8);
+      if (!lastGeoResults.length) {
+        resultsEl.innerHTML = `<div class="geo-result-item" style="color:#6b7280;">找不到「${escHtml(query)}」相關地點</div>`;
         resultsEl.style.display = 'block';
         return;
       }
+      if (!isAutoComplete) { selectGeoResultByIdx(0); return; }
 
-      if (!isAutoComplete) {
-        selectGeoResult(matches[0]);
-        return;
-      }
-
-      resultsEl.innerHTML = matches.slice(0, 8).map(m => `
-        <div class="geo-result-item" onclick='selectGeoResult(${JSON.stringify(m).replace(/'/g, "&#39;")})'>
-          <strong>${m.title}</strong>
-          <span class="geo-result-sub">${m.sub}</span>
+      resultsEl.innerHTML = lastGeoResults.map((m, i) => `
+        <div class="geo-result-item" onclick="selectGeoResultByIdx(${i})">
+          <strong>${escHtml(m.title)}</strong>
+          <span class="geo-result-sub">${escHtml(m.sub)}</span>
         </div>
       `).join('');
       resultsEl.style.display = 'block';
     }
 
-    function selectGeoResult(item) {
-      document.getElementById('geo-results').style.display = 'none';
+    function selectGeoResultByIdx(idx) {
+      const item = lastGeoResults[idx];
+      if (!item) return;
+      $('geo-results').style.display = 'none';
+      $('geo-search-input').blur();
+      resetViewportScroll();
       map.flyTo({ center: [item.lng, item.lat], zoom: item.zoom || 14, duration: 1000 });
 
       if (searchMarker) searchMarker.remove();
+      const popupNode = document.createElement('div');
+      popupNode.style.padding = '2px';
+      popupNode.innerHTML = `<div style="font-weight:bold; font-size:13px; margin-bottom:6px;">${escHtml(item.title)}</div>`;
+      const btn = document.createElement('button');
+      btn.textContent = '📌 標記為足跡景點';
+      btn.style.cssText = 'background:#2563eb; color:#fff; border:none; padding:5px 10px; border-radius:6px; font-size:12px; cursor:pointer; font-weight:bold;';
+      btn.onclick = () => {
+        const m = findTownByCoord(item.lng, item.lat);
+        openSpotModal({ lng: item.lng, lat: item.lat, townCode: m?.townCode || null, townName: m?.townName || '臺灣地區' }, null, item.rawName);
+      };
+      popupNode.appendChild(btn);
+
       searchMarker = new maplibregl.Marker({ color: '#f59e0b' })
         .setLngLat([item.lng, item.lat])
-        .setPopup(new maplibregl.Popup({ offset: 25 }).setHTML(`
-          <div style="font-family:sans-serif; padding:2px;">
-            <div style="font-weight:bold; font-size:13px; margin-bottom:6px;">${item.title}</div>
-            <button onclick="quickMarkSearchSpot(${item.lng}, ${item.lat}, '${(item.rawName || item.title.replace(/^[^\s]+\s/, '')).replace(/'/g, "\\'")}')" 
-              style="background:#2563eb; color:#fff; border:none; padding:5px 10px; border-radius:6px; font-size:12px; cursor:pointer; font-weight:bold;">
-              📌 標記為足跡景點
-            </button>
-          </div>
-        `))
+        .setPopup(new maplibregl.Popup({ offset: 25 }).setDOMContent(popupNode))
         .addTo(map);
       searchMarker.togglePopup();
     }
 
-    function quickMarkSearchSpot(lng, lat, presetName) {
-      const matchedTown = findTownByCoord(lng, lat);
-      openSpotModal({
-        lng, lat,
-        townCode: matchedTown ? matchedTown.townCode : null,
-        townName: matchedTown ? matchedTown.townName : '臺灣地區'
-      }, null, presetName);
-    }
-
-    // --- 多源高速周邊地標反查 ---
+    // 多源周邊地標反查
     async function queryClosestLandmark(lat, lng) {
-      const pois = [];
-      const seen = new Set();
-
-      function addPoi(name, pLat, pLng) {
-        if (!name || seen.has(name)) return;
-        if (/^(臺灣|台灣|.*縣|.*市|.*鄉|.*鎮|.*區|.*村|.*里)$/.test(name)) return;
+      const pois = [], seen = new Set();
+      const addPoi = (name, pLat, pLng) => {
+        if (!name || seen.has(name) || /^(臺灣|台灣|.*縣|.*市|.*鄉|.*鎮|.*區|.*村|.*里)$/.test(name)) return;
         seen.add(name);
-        const dist = turf.distance(turf.point([lng, lat]), turf.point([pLng, pLat]), { units: 'meters' });
-        pois.push({ name, lat: pLat, lng: pLng, dist: Math.round(dist) });
-      }
+        pois.push({ name, lat: pLat, lng: pLng, dist: Math.round(turf.distance([lng, lat], [pLng, pLat], { units: 'meters' })) });
+      };
 
-      function fetchWithTimeout(url) {
-        const controller = new AbortController();
-        const id = setTimeout(() => controller.abort(), 3500);
-        return fetch(url, { signal: controller.signal }).finally(() => clearTimeout(id));
-      }
-
-      await Promise.allSettled([
-        fetchWithTimeout(`https://photon.komoot.io/reverse?lon=${lng}&lat=${lat}&limit=8`)
-          .then(r => r.ok ? r.json() : null)
-          .then(data => {
-            if (!data || !data.features) return;
-            data.features.forEach(f => {
-              const p = f.properties || {};
-              const c = f.geometry ? f.geometry.coordinates : [lng, lat];
-              if (p.name) addPoi(p.name, c[1], c[0]);
-            });
-          }).catch(() => {}),
-        fetchWithTimeout(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&accept-language=zh-TW`)
-          .then(r => r.ok ? r.json() : null)
-          .then(data => {
-            if (!data) return;
-            if (data.name) addPoi(data.name, parseFloat(data.lat) || lat, parseFloat(data.lon) || lng);
-            if (data.address) {
-              ['tourism', 'historic', 'leisure', 'amenity', 'attraction', 'building', 'natural'].forEach(k => {
-                if (data.address[k]) addPoi(data.address[k], parseFloat(data.lat) || lat, parseFloat(data.lon) || lng);
-              });
-            }
-          }).catch(() => {}),
-        fetchWithTimeout(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=zh`)
-          .then(r => r.ok ? r.json() : null)
-          .then(data => {
-            if (!data || !data.localityInfo || !data.localityInfo.informative) return;
-            data.localityInfo.informative.forEach(info => {
-              if (info.name && info.order >= 6) addPoi(info.name, lat, lng);
-            });
-          }).catch(() => {})
+      const [photon, osm, bdc] = await Promise.all([
+        fetchJsonSafe(`https://photon.komoot.io/reverse?lon=${lng}&lat=${lat}&limit=8`),
+        fetchJsonSafe(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&accept-language=zh-TW`),
+        fetchJsonSafe(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=zh`)
       ]);
 
-      pois.sort((a, b) => a.dist - b.dist);
-      return pois;
+      photon?.features?.forEach(f => { if (f.properties?.name) addPoi(f.properties.name, f.geometry.coordinates[1], f.geometry.coordinates[0]); });
+      if (osm) {
+        const oLat = parseFloat(osm.lat) || lat, oLng = parseFloat(osm.lon) || lng;
+        if (osm.name) addPoi(osm.name, oLat, oLng);
+        if (osm.address) ['tourism', 'historic', 'leisure', 'amenity', 'attraction', 'building', 'natural'].forEach(k => osm.address[k] && addPoi(osm.address[k], oLat, oLng));
+      }
+      bdc?.localityInfo?.informative?.forEach(info => info.name && info.order >= 6 && addPoi(info.name, lat, lng));
+
+      return pois.sort((a, b) => a.dist - b.dist);
     }
 
     async function fetchNearbyPOIs(lat, lng) {
-      const statusEl = document.getElementById('nearby-status');
-      const listEl = document.getElementById('nearby-list');
+      const statusEl = $('nearby-status'), listEl = $('nearby-list');
       statusEl.textContent = '快速偵測中...';
       listEl.innerHTML = '';
 
       const pois = await queryClosestLandmark(lat, lng);
-
-      if (pois.length === 0) {
+      if (!pois.length) {
         statusEl.textContent = '無現成地標，請手動輸入';
         listEl.innerHTML = `<span style="font-size:11px; color:#64748b;">💡 請直接在下方輸入框填寫景點或地標名稱</span>`;
         return;
       }
 
       statusEl.textContent = `找到 ${pois.length} 個地點`;
-      listEl.innerHTML = pois.slice(0, 10).map(p => `
-        <button type="button" class="poi-chip" onclick="selectPOI(this, '${p.name.replace(/'/g, "\\'")}', ${p.lat}, ${p.lng})">
-          ${p.name} <span style="opacity:0.65; font-size:10px;">(${p.dist}m)</span>
-        </button>
-      `).join('');
-
-      const nameInput = document.getElementById('spot-name');
-      if (!nameInput.value && pois[0].dist <= 120) {
-        nameInput.value = pois[0].name;
-        pendingSpotData.lat = pois[0].lat;
-        pendingSpotData.lng = pois[0].lng;
-        listEl.firstElementChild.classList.add('selected');
-      }
-    }
-
-    function selectPOI(btnEl, name, lat, lng) {
-      document.querySelectorAll('.poi-chip').forEach(c => c.classList.remove('selected'));
-      btnEl.classList.add('selected');
-      document.getElementById('spot-name').value = name;
-      if (pendingSpotData) {
-        pendingSpotData.lat = lat;
-        pendingSpotData.lng = lng;
-        document.getElementById('modal-town-info').textContent = `已吸附至：${name}`;
-      }
+      pois.slice(0, 10).forEach((p, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'poi-chip';
+        btn.innerHTML = `${escHtml(p.name)} <span style="opacity:0.65; font-size:10px;">(${p.dist}m)</span>`;
+        btn.onclick = () => {
+          document.querySelectorAll('.poi-chip').forEach(c => c.classList.remove('selected'));
+          btn.classList.add('selected');
+          $('spot-name').value = p.name;
+          if (pendingSpotData) {
+            Object.assign(pendingSpotData, { lat: p.lat, lng: p.lng });
+            $('modal-town-info').textContent = `已吸附至：${p.name}`;
+          }
+        };
+        if (idx === 0 && !$('spot-name').value && p.dist <= 120) {
+          $('spot-name').value = p.name;
+          Object.assign(pendingSpotData, { lat: p.lat, lng: p.lng });
+          btn.classList.add('selected');
+        }
+        listEl.appendChild(btn);
+      });
     }
 
     function findTownByCoord(lng, lat) {
       if (!globalGeoJson) return null;
       const pt = turf.point([lng, lat]);
-      for (const feature of globalGeoJson.features) {
+      for (const f of globalGeoJson.features) {
+        const [minX, minY, maxX, maxY] = f._bbox;
+        if (lng < minX || lng > maxX || lat < minY || lat > maxY) continue;
         try {
-          if (turf.booleanPointInPolygon(pt, feature)) {
-            return {
-              townCode: feature.properties._uniqueKey,
-              townName: feature.properties._fullName,
-              county: feature.properties.COUNTYNAME || ''
-            };
+          if (turf.booleanPointInPolygon(pt, f)) {
+            return { townCode: f.properties._uniqueKey, townName: f.properties._fullName, county: f.properties.COUNTYNAME || '' };
           }
-        } catch (e) {}
+        } catch {}
       }
       return null;
     }
 
-    // --- GPS 定位打卡 ---
+    // GPS 定位打卡
     function locateCurrentPosition() {
-      const statusEl = document.getElementById('status-msg');
-      if (!navigator.geolocation) {
-        alert('您的瀏覽器不支援 GPS 定位功能');
-        return;
-      }
-
+      const statusEl = $('status-msg');
+      if (!navigator.geolocation) return alert('您的瀏覽器不支援 GPS 定位功能');
       statusEl.className = 'status-msg';
       statusEl.textContent = '📡 正在取得 GPS 衛星定位...';
 
-      navigator.geolocation.getCurrentPosition(
-        async (pos) => {
-          const lng = pos.coords.longitude;
-          const lat = pos.coords.latitude;
-          const matchedTown = findTownByCoord(lng, lat);
+      navigator.geolocation.getCurrentPosition(async pos => {
+        const { longitude: lng, latitude: lat } = pos.coords;
+        const matched = findTownByCoord(lng, lat);
 
-          if (gpsMarker) gpsMarker.remove();
-          const el = document.createElement('div');
-          el.className = 'gps-pulse';
-          gpsMarker = new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(map);
+        if (gpsMarker) gpsMarker.remove();
+        const el = Object.assign(document.createElement('div'), { className: 'gps-pulse' });
+        gpsMarker = new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(map);
+        map.flyTo({ center: [lng, lat], zoom: 14.5, duration: 1200 });
 
-          map.flyTo({ center: [lng, lat], zoom: 14.5, duration: 1200 });
+        const townCode = matched?.townCode || null;
+        const townName = matched?.townName || '臺灣周邊區域';
 
-          const townCode = matchedTown ? matchedTown.townCode : null;
-          const townName = matchedTown ? matchedTown.townName : '臺灣周邊區域';
-
-          if (appSettings.instantCheckin) {
-            statusEl.textContent = '⚡ 一鍵打卡中，正在識別當下地標...';
-            const pois = await queryClosestLandmark(lat, lng);
-            const autoName = (pois.length > 0 && pois[0].dist <= 200)
-              ? pois[0].name
-              : `${townName} 探索足跡`;
-            const today = new Date().toISOString().split('T')[0];
-
-            await recordOrIncrementSpot({
-              name: autoName,
-              date: today,
-              note: '⚡ 一鍵定位快速打卡',
-              photo: '',
-              lng, lat,
-              townCode,
-              townName
-            });
-            return;
-          }
-
-          statusEl.textContent = matchedTown ? `📍 目前位於：${townName}` : `📍 已定位 (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
-          openSpotModal({ lng, lat, townCode, townName });
-        },
-        () => {
-          statusEl.className = 'status-msg error';
-          statusEl.textContent = `❌ 定位失敗：請確認已允許位置存取權限`;
-        },
-        { enableHighAccuracy: true, timeout: 10000 }
-      );
-    }
-
-    // 核心打卡寫入邏輯：同日期 + 同景點不重複累計到訪次數
-    async function recordOrIncrementSpot(spotInput, silent = false) {
-      const isNewTown = spotInput.townCode && !visitedRecords[spotInput.townCode];
-      const prevTownLv = isNewTown ? 0 : (spotInput.townCode ? calculateTownLevel(spotInput.townCode).level : 0);
-
-      const existingIdx = spotRecords.findIndex(
-        s => s.townCode === spotInput.townCode && s.name === spotInput.name
-      );
-
-      let currentSpotVisits = spotInput.visits || 1;
-      let sameDayMerged = false;
-
-      if (existingIdx !== -1) {
-        const existingSpot = spotRecords[existingIdx];
-        const recordedDates = Array.isArray(existingSpot.visitDates)
-          ? [...existingSpot.visitDates]
-          : (existingSpot.date ? [existingSpot.date] : []);
-
-        if (spotInput.date && recordedDates.includes(spotInput.date)) {
-          sameDayMerged = true;
-          currentSpotVisits = existingSpot.visits || 1;
-        } else {
-          if (spotInput.date) recordedDates.push(spotInput.date);
-          currentSpotVisits = (existingSpot.visits || 1) + (spotInput.visits || 1);
+        if (appSettings.instantCheckin) {
+          statusEl.textContent = '⚡ 一鍵打卡中，正在識別當下地標...';
+          const pois = await queryClosestLandmark(lat, lng);
+          const autoName = (pois.length && pois[0].dist <= 200) ? pois[0].name : `${townName} 探索足跡`;
+          await recordOrIncrementSpot({ name: autoName, date: getLocalDateStr(), note: '⚡ 一鍵定位快速打卡', newPhotos: [], lng, lat, townCode, townName });
+          maybeAutoCollapsePanel();
+          return;
         }
 
-        spotRecords[existingIdx] = {
-          ...existingSpot,
-          visits: currentSpotVisits,
-          visitDates: recordedDates,
-          date: spotInput.date || existingSpot.date,
-          note: spotInput.note || existingSpot.note,
-          photo: spotInput.photo || existingSpot.photo
-        };
+        statusEl.textContent = matched ? `📍 目前位於：${townName}` : `📍 已定位 (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+        openSpotModal({ lng, lat, townCode, townName });
+      }, () => {
+        statusEl.className = 'status-msg error';
+        statusEl.textContent = '❌ 定位失敗：請確認已允許位置存取權限';
+      }, { enableHighAccuracy: true, timeout: 10000 });
+    }
+
+    async function recordOrIncrementSpot(input, silent = false) {
+      const isNewTown = input.townCode && !visitedRecords[input.townCode];
+      const prevTownLv = (!isNewTown && input.townCode) ? calculateTownLevel(input.townCode).level : 0;
+
+      const idx = spotRecords.findIndex(s => s.townCode === input.townCode && s.name === input.name);
+      let visits = input.visits || 1;
+      const incomingPhotos = (input.newPhotos || []).filter(Boolean);
+
+      if (idx !== -1) {
+        visits = (spotRecords[idx].visits || 1) + visits;
+        const mergedPhotos = [...normalizeSpotPhotos(spotRecords[idx]), ...incomingPhotos].slice(-MAX_PHOTOS_PER_SPOT);
+        Object.assign(spotRecords[idx], {
+          visits,
+          date: input.date,
+          note: input.note || spotRecords[idx].note,
+          photos: mergedPhotos
+        });
       } else {
         spotRecords.push({
           id: 'spot_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-          name: spotInput.name,
-          date: spotInput.date,
-          visitDates: spotInput.date ? [spotInput.date] : [],
-          visits: currentSpotVisits,
-          note: spotInput.note,
-          photo: spotInput.photo,
-          lng: Number(spotInput.lng),
-          lat: Number(spotInput.lat),
-          townCode: spotInput.townCode,
-          townName: spotInput.townName
+          name: input.name, date: input.date, visits, note: input.note,
+          photos: incomingPhotos.slice(0, MAX_PHOTOS_PER_SPOT),
+          lng: input.lng, lat: input.lat, townCode: input.townCode, townName: input.townName
         });
       }
 
-      if (spotInput.townCode) {
-        const meta = townMetaMap[spotInput.townCode];
-        const existingTown = visitedRecords[spotInput.townCode];
-        const baseColor = existingTown
-          ? existingTown.color
-          : ((selectedColor === FOG_CLEAR_COLOR) ? '#ef4444' : selectedColor);
-
-        visitedRecords[spotInput.townCode] = {
-          name: spotInput.townName,
-          county: meta ? meta.county : '',
-          color: baseColor,
-          count: existingTown ? (existingTown.count || 1) : 1,
-          updatedAt: spotInput.date
+      if (input.townCode) {
+        const existing = visitedRecords[input.townCode];
+        visitedRecords[input.townCode] = {
+          name: input.townName,
+          county: townMetaMap[input.townCode]?.county || '',
+          color: existing ? existing.color : (selectedColor === FOG_CLEAR_COLOR ? '#ef4444' : selectedColor),
+          count: existing ? (existing.count || 1) : 1,
+          updatedAt: input.date
         };
 
         if (!silent) {
-          const newTownInfo = calculateTownLevel(spotInput.townCode);
-          const spotLv = Math.min(5, Math.ceil(currentSpotVisits / 2));
-          if (isNewTown) {
-            showRpgToast(`⚔️ 解鎖新區域【${spotInput.townName}】並標記「${spotInput.name}」(Lv.${spotLv})`);
-          } else if (sameDayMerged) {
-            showRpgToast(`📷 已更新同日照片【${spotInput.name}】（同日不重複計次 · 維持 ${currentSpotVisits} 次）`);
-          } else if (newTownInfo.level > prevTownLv) {
-            showRpgToast(`⬆️ 區域升級！【${spotInput.townName}】晉升至 Lv.${newTownInfo.level}`);
-          } else {
-            showRpgToast(`📌 已打卡【${spotInput.name}】（累計 ${currentSpotVisits} 次 · 景點 Lv.${spotLv}）`);
-          }
+          const newTownInfo = calculateTownLevel(input.townCode);
+          const spotLv = Math.min(5, Math.ceil(visits / 2));
+          if (isNewTown) showRpgToast(`⚔️ 解鎖新區域【${input.townName}】並標記「${input.name}」(Lv.${spotLv})`);
+          else if (newTownInfo.level > prevTownLv) showRpgToast(`⬆️ 區域升級！【${input.townName}】晉升至 Lv.${newTownInfo.level}`);
+          else showRpgToast(`📌 已打卡【${input.name}】（累計 ${visits} 次 · 景點 Lv.${spotLv}）`);
+          syncColorsToMap();
         }
-        syncColorsToMap();
       }
 
       const saved = await saveAllStorage();
-      renderSpotMarkers();
-      updateStats();
       if (!silent) {
-        document.getElementById('status-msg').textContent = sameDayMerged
-          ? `📷 已更新同日紀錄：${spotInput.name}（維持 ${currentSpotVisits} 次）`
-          : `📌 已記錄：${spotInput.name}（造訪 ${currentSpotVisits} 次）`;
+        renderSpotMarkers();
+        updateStats();
+        updateRouteYearOptions();
+        renderRouteLines();
+        $('status-msg').textContent = `📌 已記錄：${input.name}（造訪 ${visits} 次）`;
+        if ($('stats-drawer').classList.contains('open')) renderDrawerContent();
       }
-      if (document.getElementById('stats-drawer').classList.contains('open')) {
-        renderDrawerContent();
-      }
-      return { saved, sameDayMerged };
+      return saved;
     }
 
-    // --- 單張照片上傳 ---
-    async function handlePhotoUpload(event) {
-      const file = event.target.files[0];
-      if (!file) return;
+    // --- 彈窗多張照片上傳與預覽管理 ---
+    function renderModalPhotoGrid() {
+      const grid = $('modal-photo-grid');
+      if (!modalPhotoItems.length) {
+        grid.innerHTML = '';
+        return;
+      }
+      grid.innerHTML = modalPhotoItems.map((item, idx) => `
+        <div class="modal-photo-item">
+          <img src="${getPhotoUrl(item)}" alt="照片 ${idx + 1}" />
+          <button type="button" class="remove-photo-btn" onclick="removeModalPhotoAt(${idx})">✕</button>
+        </div>
+      `).join('');
+    }
 
-      const exif = await extractPhotoExif(file);
-      const compressed = await compressImageFile(file);
-      if (!compressed) {
-        alert('無法讀取此圖片格式（若為 iPhone HEIC 檔請轉為 JPG 後再試）。');
+    function removeModalPhotoAt(idx) {
+      const [removed] = modalPhotoItems.splice(idx, 1);
+      if (removed instanceof Blob && blobUrlCache.has(removed)) {
+        URL.revokeObjectURL(blobUrlCache.get(removed));
+        blobUrlCache.delete(removed);
+      }
+      renderModalPhotoGrid();
+      if (!modalPhotoItems.length) {
+        detectedPhotoExif = null;
+        $('modal-exif-banner').style.display = 'none';
+      }
+    }
+
+    async function handlePhotoUpload(event) {
+      const files = Array.from(event.target.files || []);
+      if (!files.length) return;
+
+      const remaining = MAX_PHOTOS_PER_SPOT - modalPhotoItems.length;
+      if (remaining <= 0) {
+        alert(`單一景點最多保存 ${MAX_PHOTOS_PER_SPOT} 張照片，請先刪除舊照片再新增！`);
+        event.target.value = '';
         return;
       }
 
-      currentPhotoBase64 = compressed;
-      document.getElementById('spot-photo-preview').src = currentPhotoBase64;
-      document.getElementById('photo-preview-wrap').style.display = 'block';
+      const targetFiles = files.slice(0, remaining);
+      let firstExif = null;
 
-      const banner = document.getElementById('modal-exif-banner');
-      const bannerText = document.getElementById('modal-exif-text');
-      const applyGpsBtn = document.getElementById('apply-exif-gps-btn');
-
-      if (exif.dateStr) {
-        document.getElementById('spot-date').value = exif.dateStr;
+      for (const file of targetFiles) {
+        const exif = await extractPhotoExif(file);
+        if (!firstExif && (exif.lat !== null || exif.dateStr)) firstExif = exif;
+        const blob = await compressImageToBlob(file);
+        if (blob) modalPhotoItems.push(blob);
       }
 
-      if (exif.lat !== null && exif.lng !== null) {
-        detectedPhotoExif = exif;
-        const matchedTown = findTownByCoord(exif.lng, exif.lat);
-        const townLabel = matchedTown ? matchedTown.townName : `${exif.lat.toFixed(4)}, ${exif.lng.toFixed(4)}`;
-        bannerText.textContent = `📷 偵測到拍攝地點：${townLabel}${exif.dateStr ? ` (${exif.dateStr})` : ''}`;
-        applyGpsBtn.style.display = 'inline-block';
-        banner.style.display = 'flex';
-      } else if (exif.dateStr) {
-        detectedPhotoExif = null;
-        bannerText.textContent = `📷 已自動套用照片拍攝日期：${exif.dateStr}（此照片無 GPS 座標）`;
-        applyGpsBtn.style.display = 'none';
-        banner.style.display = 'flex';
-      } else {
-        detectedPhotoExif = null;
-        banner.style.display = 'none';
+      event.target.value = '';
+      resetViewportScroll();
+      renderModalPhotoGrid();
+
+      if (firstExif) {
+        if (firstExif.dateStr) $('spot-date').value = firstExif.dateStr;
+        const banner = $('modal-exif-banner');
+        if (firstExif.lat !== null && firstExif.lng !== null) {
+          detectedPhotoExif = firstExif;
+          const m = findTownByCoord(firstExif.lng, firstExif.lat);
+          $('modal-exif-text').textContent = `📷 偵測到拍攝地點：${m ? m.townName : `${firstExif.lat.toFixed(4)}, ${firstExif.lng.toFixed(4)}`}${firstExif.dateStr ? ` (${firstExif.dateStr})` : ''}`;
+          $('apply-exif-gps-btn').style.display = 'inline-block';
+          banner.style.display = 'flex';
+        } else if (firstExif.dateStr) {
+          detectedPhotoExif = null;
+          $('modal-exif-text').textContent = `📷 已套用拍攝日期：${firstExif.dateStr}（無 GPS 座標）`;
+          $('apply-exif-gps-btn').style.display = 'none';
+          banner.style.display = 'flex';
+        }
       }
     }
 
     function applyPhotoGpsToModal() {
       if (!detectedPhotoExif || !pendingSpotData) return;
       const { lat, lng } = detectedPhotoExif;
-      const matchedTown = findTownByCoord(lng, lat);
-      pendingSpotData.lat = lat;
-      pendingSpotData.lng = lng;
-      pendingSpotData.townCode = matchedTown ? matchedTown.townCode : null;
-      pendingSpotData.townName = matchedTown ? matchedTown.townName : '臺灣周邊區域';
-
-      document.getElementById('modal-town-info').textContent = `已套用照片拍攝區域：${pendingSpotData.townName}`;
-      document.getElementById('apply-exif-gps-btn').style.display = 'none';
-      document.getElementById('modal-exif-text').textContent = `✅ 已將圖釘定位至照片拍攝處，正在搜尋附近地標...`;
+      const m = findTownByCoord(lng, lat);
+      Object.assign(pendingSpotData, { lat, lng, townCode: m?.townCode || null, townName: m?.townName || '臺灣周邊區域' });
+      $('modal-town-info').textContent = `已套用照片拍攝區域：${pendingSpotData.townName}`;
+      $('apply-exif-gps-btn').style.display = 'none';
+      $('modal-exif-text').textContent = '✅ 已定位至照片拍攝處，正在搜尋附近地標...';
       map.flyTo({ center: [lng, lat], zoom: 14.5, duration: 900 });
-      document.getElementById('nearby-section').style.display = 'block';
+      $('nearby-section').style.display = 'block';
       fetchNearbyPOIs(lat, lng);
     }
 
-    function removeUploadedPhoto() {
-      currentPhotoBase64 = '';
-      detectedPhotoExif = null;
-      document.getElementById('spot-photo-input').value = '';
-      document.getElementById('photo-preview-wrap').style.display = 'none';
-      document.getElementById('modal-exif-banner').style.display = 'none';
+    // --- 多張照片燈箱輪播 ---
+    function openSpotLightbox(spotId, startIdx = 0) {
+      const spot = spotRecords.find(s => s.id === spotId);
+      const photos = spot ? normalizeSpotPhotos(spot) : [];
+      if (!photos.length) return;
+      lightboxPhotos = photos;
+      lightboxIndex = Math.max(0, Math.min(photos.length - 1, startIdx));
+      updateLightboxUI();
+      $('photo-lightbox').style.display = 'flex';
     }
 
-    function viewFullPhoto(src) {
-      document.getElementById('lightbox-img').src = src;
-      document.getElementById('photo-lightbox').style.display = 'flex';
-    }
-
-    function openSpotModal(data, existingSpot = null, presetName = '', fallbackPhoto = null) {
-      editingSpotId = existingSpot ? existingSpot.id : null;
-      detectedPhotoExif = null;
-      pendingSpotData = existingSpot ? {
-        lng: existingSpot.lng,
-        lat: existingSpot.lat,
-        townCode: existingSpot.townCode,
-        townName: existingSpot.townName
-      } : data;
-
-      document.getElementById('modal-title').textContent = existingSpot ? '✏️ 編輯景點紀錄' : '📌 標記旅遊景點';
-      document.getElementById('modal-town-info').textContent = `所屬區域：${pendingSpotData.townName}`;
-      document.getElementById('spot-name').value = existingSpot ? existingSpot.name : presetName;
-      document.getElementById('spot-date').value = existingSpot
-        ? existingSpot.date
-        : (fallbackPhoto && fallbackPhoto.dateStr ? fallbackPhoto.dateStr : new Date().toISOString().split('T')[0]);
-      document.getElementById('spot-visits').value = existingSpot ? (existingSpot.visits || 1) : 1;
-      document.getElementById('spot-note').value = existingSpot ? (existingSpot.note || '') : '';
-      document.getElementById('modal-exif-banner').style.display = 'none';
-
-      document.getElementById('spot-photo-input').value = '';
-      if (existingSpot && existingSpot.photo) {
-        currentPhotoBase64 = existingSpot.photo;
-        document.getElementById('spot-photo-preview').src = currentPhotoBase64;
-        document.getElementById('photo-preview-wrap').style.display = 'block';
-      } else if (fallbackPhoto && fallbackPhoto.base64) {
-        currentPhotoBase64 = fallbackPhoto.base64;
-        document.getElementById('spot-photo-preview').src = currentPhotoBase64;
-        document.getElementById('photo-preview-wrap').style.display = 'block';
+    function updateLightboxUI() {
+      $('lightbox-img').src = getPhotoUrl(lightboxPhotos[lightboxIndex]);
+      const nav = $('lightbox-nav');
+      if (lightboxPhotos.length > 1) {
+        nav.style.display = 'flex';
+        $('lightbox-counter').textContent = `${lightboxIndex + 1} / ${lightboxPhotos.length}`;
       } else {
-        currentPhotoBase64 = '';
-        document.getElementById('photo-preview-wrap').style.display = 'none';
+        nav.style.display = 'none';
       }
+    }
 
-      document.getElementById('spot-modal').style.display = 'flex';
+    function stepLightbox(delta) {
+      lightboxIndex = (lightboxIndex + delta + lightboxPhotos.length) % lightboxPhotos.length;
+      updateLightboxUI();
+    }
 
-      if (!existingSpot && !presetName) {
-        document.getElementById('nearby-section').style.display = 'block';
+    function closeLightbox() {
+      $('photo-lightbox').style.display = 'none';
+      lightboxPhotos = [];
+    }
+
+    function openSpotModal(data, existing = null, presetName = '', fallbackPhoto = null) {
+      editingSpotId = existing ? existing.id : null;
+      detectedPhotoExif = null;
+      pendingSpotData = existing ? { lng: existing.lng, lat: existing.lat, townCode: existing.townCode, townName: existing.townName } : data;
+
+      $('modal-title').textContent = existing ? '✏️ 編輯景點紀錄 / 相簿' : '📌 標記旅遊景點';
+      $('modal-town-info').textContent = `所屬區域：${pendingSpotData.townName}`;
+      $('spot-name').value = existing ? existing.name : presetName;
+      $('spot-date').value = existing ? existing.date : (fallbackPhoto?.dateStr || getLocalDateStr());
+      $('spot-visits').value = existing ? (existing.visits || 1) : 1;
+      $('spot-note').value = existing ? (existing.note || '') : '';
+      $('modal-exif-banner').style.display = 'none';
+      $('spot-photo-input').value = '';
+
+      modalPhotoItems = existing
+        ? [...normalizeSpotPhotos(existing)]
+        : (fallbackPhoto?.blob ? [fallbackPhoto.blob] : []);
+      renderModalPhotoGrid();
+      $('spot-modal').style.display = 'flex';
+
+      if (!existing && !presetName) {
+        $('nearby-section').style.display = 'block';
         fetchNearbyPOIs(pendingSpotData.lat, pendingSpotData.lng);
       } else {
-        document.getElementById('nearby-section').style.display = 'none';
+        $('nearby-section').style.display = 'none';
       }
     }
 
     function closeModal() {
-      document.getElementById('spot-modal').style.display = 'none';
-      pendingSpotData = null;
-      editingSpotId = null;
-      currentPhotoBase64 = '';
-      detectedPhotoExif = null;
+      $('spot-modal').style.display = 'none';
+      pendingSpotData = editingSpotId = detectedPhotoExif = null;
+      modalPhotoItems = [];
+      resetViewportScroll();
     }
 
     async function saveSpot() {
-      const name = document.getElementById('spot-name').value.trim();
-      if (!name) {
-        alert('請點選上方景點或手動輸入名稱！');
-        return;
-      }
-      const date = document.getElementById('spot-date').value;
-      const visits = Math.max(1, parseInt(document.getElementById('spot-visits').value, 10) || 1);
-      const note = document.getElementById('spot-note').value.trim();
+      const name = $('spot-name').value.trim();
+      if (!name) return alert('請點選上方景點或手動輸入名稱！');
+      const date = $('spot-date').value;
+      const visits = Math.max(1, parseInt($('spot-visits').value, 10) || 1);
+      const note = $('spot-note').value.trim();
 
       if (editingSpotId) {
         const idx = spotRecords.findIndex(s => s.id === editingSpotId);
         if (idx !== -1) {
-          spotRecords[idx] = { ...spotRecords[idx], name, date, visits, note, photo: currentPhotoBase64 };
+          Object.assign(spotRecords[idx], { name, date, visits, note, photos: modalPhotoItems.slice(0, MAX_PHOTOS_PER_SPOT) });
         }
         await saveAllStorage();
-        syncColorsToMap();
-        renderSpotMarkers();
-        updateStats();
-        document.getElementById('status-msg').textContent = `✏️ 已更新景點：${name}`;
+        syncColorsToMap(); renderSpotMarkers(); updateStats();
+        $('status-msg').textContent = `✏️ 已更新景點：${name}`;
       } else {
-        await recordOrIncrementSpot({
-          name, date, visits, note,
-          photo: currentPhotoBase64,
-          lng: pendingSpotData.lng,
-          lat: pendingSpotData.lat,
-          townCode: pendingSpotData.townCode,
-          townName: pendingSpotData.townName
-        });
+        await recordOrIncrementSpot({ name, date, visits, note, newPhotos: modalPhotoItems, ...pendingSpotData });
+        maybeAutoCollapsePanel();
       }
       closeModal();
     }
 
     function renderSpotMarkers() {
-      if (!map.getSource('spot-pins-source')) return;
-      ensureSpotIconsRegistered();
+      spotMarkers.forEach(m => m.remove());
+      spotMarkers = spotRecords.map(spot => {
+        const visits = spot.visits || 1;
+        const spotLv = Math.min(5, Math.ceil(visits / 2));
+        const photos = normalizeSpotPhotos(spot);
+        const coverUrl = photos.length ? getPhotoUrl(photos[0]) : '';
 
-      const features = spotRecords
-        .filter(s => !isNaN(Number(s.lng)) && !isNaN(Number(s.lat)))
-        .map(spot => {
-          const visits = spot.visits || 1;
-          const spotLv = Math.min(5, Math.ceil(visits / 2));
-          const isPhoto = Boolean(spot.photo);
-          return {
-            type: 'Feature',
-            geometry: {
-              type: 'Point',
-              coordinates: [Number(spot.lng), Number(spot.lat)]
-            },
-            properties: {
-              id: spot.id,
-              name: spot.name,
-              iconId: `spot-icon-${isPhoto ? 'photo' : 'pin'}-lv${spotLv}`
-            }
-          };
+        const el = Object.assign(document.createElement('div'), {
+          className: 'spot-marker',
+          innerHTML: `${photos.length ? '📸' : '📍'}<span class="spot-lv-tag">Lv.${spotLv}</span>`
         });
 
-      map.getSource('spot-pins-source').setData({
-        type: 'FeatureCollection',
-        features
+        const popupHtml = `
+          <div style="min-width:195px; max-width:240px; font-family:sans-serif;">
+            <div style="font-weight:bold; font-size:14px; color:#111827; margin-bottom:2px;">
+              ${escHtml(spot.name)} <span style="background:#fef3c7; color:#b45309; font-size:10px; padding:1px 5px; border-radius:8px;">Lv.${spotLv} · ${visits}次</span>
+            </div>
+            <div style="font-size:11px; color:#2563eb; margin-bottom:4px;">${escHtml(spot.townName)} · ${escHtml(spot.date)}</div>
+            ${coverUrl ? `
+              <div style="position:relative; margin-bottom:6px;">
+                <img src="${coverUrl}" onclick="openSpotLightbox('${spot.id}', 0)" style="width:100%; max-height:110px; object-fit:cover; border-radius:6px; cursor:pointer; display:block;" title="點擊放大瀏覽相簿" />
+                ${photos.length > 1 ? `<span style="position:absolute; bottom:5px; right:5px; background:rgba(0,0,0,0.72); color:#fff; font-size:10px; padding:1px 6px; border-radius:10px;">📷 ${photos.length} 張</span>` : ''}
+              </div>` : ''}
+            ${spot.note ? `<div style="font-size:12px; color:#4b5563; margin-bottom:8px; white-space:pre-wrap;">${escHtml(spot.note)}</div>` : ''}
+            <div style="display:flex; gap:6px;">
+              <button onclick="quickAddSpotVisit('${spot.id}')" style="background:#fef3c7; color:#b45309; border:none; padding:4px 8px; border-radius:4px; font-size:11px; cursor:pointer; font-weight:bold;">+1次</button>
+              <button onclick="editSpotById('${spot.id}')" style="background:#eff6ff; color:#2563eb; border:none; padding:4px 8px; border-radius:4px; font-size:11px; cursor:pointer; font-weight:bold;">編輯/補圖</button>
+              <button onclick="deleteSpot('${spot.id}')" style="background:#fee2e2; color:#dc2626; border:none; padding:4px 8px; border-radius:4px; font-size:11px; cursor:pointer; font-weight:bold;">刪除</button>
+            </div>
+          </div>`;
+
+        return new maplibregl.Marker({ element: el, anchor: 'bottom' })
+          .setLngLat([spot.lng, spot.lat])
+          .setPopup(new maplibregl.Popup({ offset: 18 }).setHTML(popupHtml))
+          .addTo(map);
       });
       updateMarkerVisibility();
     }
 
     async function quickAddSpotVisit(spotId) {
-      const idx = spotRecords.findIndex(s => s.id === spotId);
-      if (idx === -1) return;
-      const spot = spotRecords[idx];
-      const newVisits = (spot.visits || 1) + 1;
-      const today = new Date().toISOString().split('T')[0];
-      const dates = Array.isArray(spot.visitDates) ? [...spot.visitDates] : [];
-      if (!dates.includes(today)) dates.push(today);
-
-      spotRecords[idx] = { ...spot, visits: newVisits, date: today, visitDates: dates };
-      const spotLv = Math.min(5, Math.ceil(newVisits / 2));
-      showRpgToast(`📍 【${spot.name}】累計 ${newVisits} 次（景點 Lv.${spotLv}）`);
-      await saveAllStorage();
-      syncColorsToMap();
-      renderSpotMarkers();
-      updateStats();
-    }
-
-    function editSpotById(spotId) {
-      if (activeSpotPopup) activeSpotPopup.remove();
       const spot = spotRecords.find(s => s.id === spotId);
-      if (spot) openSpotModal(null, spot);
+      if (!spot) return;
+      spot.visits = (spot.visits || 1) + 1;
+      spot.date = getLocalDateStr();
+      showRpgToast(`📍 【${spot.name}】累計 ${spot.visits} 次（景點 Lv.${Math.min(5, Math.ceil(spot.visits / 2))}）`);
+      await saveAllStorage();
+      syncColorsToMap(); renderSpotMarkers(); updateStats();
     }
+
+    const editSpotById = id => { const s = spotRecords.find(x => x.id === id); if (s) openSpotModal(null, s); };
 
     function updateMarkerVisibility() {
-      const zoom = map.getZoom();
-      const show = zoom >= appSettings.pinVisibleZoom;
-      if (map.getLayer('spot-pins-layer')) {
-        map.setLayerZoomRange('spot-pins-layer', appSettings.pinVisibleZoom, 24);
-      }
-      document.getElementById('zoom-hint').style.display = (spotRecords.length > 0 && !show) ? 'block' : 'none';
+      if (replayState.active) return;
+      const show = map.getZoom() >= appSettings.pinVisibleZoom;
+      spotMarkers.forEach(m => m.getElement().style.display = show ? 'block' : 'none');
+      $('zoom-hint').style.display = (spotRecords.length > 0 && !show) ? 'block' : 'none';
     }
 
     async function deleteSpot(spotId) {
       if (!confirm('確定要刪除這筆景點紀錄嗎？')) return;
-      if (activeSpotPopup) activeSpotPopup.remove();
+      const target = spotRecords.find(s => s.id === spotId);
+      if (target) revokeSpotPhotoUrls(target);
       spotRecords = spotRecords.filter(s => s.id !== spotId);
       await saveAllStorage();
-      syncColorsToMap();
-      renderSpotMarkers();
-      updateStats();
-      renderDrawerContent();
+      syncColorsToMap(); renderSpotMarkers(); updateStats(); renderDrawerContent();
     }
 
-    // --- 右側明細抽屜 ---
+    // --- 預計算縣市攻略率統計 ---
+    function recomputeCountyStats() {
+      const visitedByCounty = {};
+      Object.keys(visitedRecords).forEach(code => {
+        const c = visitedRecords[code].county || townMetaMap[code]?.county || '其他';
+        visitedByCounty[c] = (visitedByCounty[c] || 0) + 1;
+      });
+      countyStatsCache = Object.entries(countyTotals)
+        .map(([county, total]) => {
+          const done = visitedByCounty[county] || 0;
+          const pct = total ? Math.round((done / total) * 100) : 0;
+          return { county, done, total, pct };
+        })
+        .sort((a, b) => (b.done / b.total) - (a.done / a.total));
+    }
+
+    // --- 抽屜渲染 ---
     function onDrawerSearchInput() {
-      const val = document.getElementById('search-input').value;
-      document.getElementById('clear-drawer-search').style.display = val ? 'block' : 'none';
+      $('clear-drawer-search').style.display = $('search-input').value ? 'block' : 'none';
       renderDrawerContent();
     }
 
     function clearDrawerSearch() {
-      document.getElementById('search-input').value = '';
-      document.getElementById('clear-drawer-search').style.display = 'none';
+      $('search-input').value = '';
+      $('clear-drawer-search').style.display = 'none';
       renderDrawerContent();
     }
 
     function renderDrawerContent() {
-      const body = document.getElementById('drawer-body');
-      const keyword = document.getElementById('search-input').value.trim().toLowerCase();
-      const selectedCounty = document.getElementById('county-filter').value;
+      const body = $('drawer-body');
+      const kw = $('search-input').value.trim().toLowerCase();
+      const county = $('county-filter').value;
+      const photoMode = $('photo-filter').value;
 
       if (activeTab === 'towns') {
-        const entries = Object.entries(visitedRecords).filter(([code, rec]) => {
-          const meta = townMetaMap[code] || {};
-          const county = rec.county || meta.county || '';
-          const matchCounty = !selectedCounty || county === selectedCounty;
-          const matchKey = !keyword || rec.name.toLowerCase().includes(keyword);
-          return matchCounty && matchKey;
+        const list = Object.entries(visitedRecords).filter(([code, rec]) => {
+          const c = rec.county || townMetaMap[code]?.county || '';
+          return (!county || c === county) && (!kw || rec.name.toLowerCase().includes(kw));
         });
-
-        if (entries.length === 0) {
-          body.innerHTML = `<div class="empty-state">尚無符合條件的鄉鎮足跡紀錄</div>`;
-          return;
-        }
-
-        body.innerHTML = entries.map(([code, rec]) => {
+        body.innerHTML = list.length ? list.map(([code, rec]) => {
           const info = calculateTownLevel(code);
-          const shadedColor = getGradientShade(rec.color, info.level);
           return `
             <div class="record-card">
               <div class="card-top">
                 <div class="card-title" onclick="flyToTown('${code}')">
-                  <span class="color-dot" style="background:${shadedColor};"></span>
-                  ${rec.name}
-                  <span class="lv-badge">Lv.${info.level}</span>
+                  <span class="color-dot" style="background:${getGradientShade(rec.color, info.level)};"></span>
+                  ${escHtml(rec.name)} <span class="lv-badge">Lv.${info.level}</span>
                 </div>
-                <span style="font-size:11px; color:#9ca3af;">${rec.updatedAt || ''}</span>
+                <span style="font-size:11px; color:#9ca3af;">${escHtml(rec.updatedAt)}</span>
               </div>
               <div class="card-meta">鄉鎮打卡：${info.townCount} 次（每3次跳階）｜景點造訪：${info.spotVisitsTotal} 次</div>
               <div class="card-actions">
@@ -2099,320 +2115,188 @@
                 <button class="mini-btn" onclick="flyToTown('${code}')">定位</button>
                 <button class="mini-btn del" onclick="removeTown('${code}')">覆蓋迷霧</button>
               </div>
-            </div>
-          `;
-        }).join('');
+            </div>`;
+        }).join('') : `<div class="empty-state">尚無符合條件的鄉鎮足跡紀錄</div>`;
 
       } else if (activeTab === 'spots') {
-        const filteredSpots = spotRecords.filter(s => {
-          const matchCounty = !selectedCounty || s.townName.startsWith(selectedCounty);
-          const matchKey = !keyword || s.name.toLowerCase().includes(keyword) || s.townName.toLowerCase().includes(keyword) || (s.note && s.note.toLowerCase().includes(keyword));
-          return matchCounty && matchKey;
+        const list = spotRecords.filter(s => {
+          const photos = normalizeSpotPhotos(s);
+          const matchPhoto = photoMode === 'ALL' || (photoMode === 'HAS_PHOTO' ? photos.length > 0 : photos.length === 0);
+          return matchPhoto &&
+            (!county || s.townName.startsWith(county)) &&
+            (!kw || [s.name, s.townName, s.note].some(v => v?.toLowerCase().includes(kw)));
         }).slice().reverse();
 
-        if (filteredSpots.length === 0) {
-          body.innerHTML = `<div class="empty-state">尚無符合條件的景點打卡紀錄</div>`;
-          return;
-        }
+        body.innerHTML = list.length ? list.map(s => {
+          const v = s.visits || 1, lv = Math.min(5, Math.ceil(v / 2));
+          const photos = normalizeSpotPhotos(s);
+          const galleryHtml = photos.length ? `
+            <div class="photo-gallery ${photos.length === 1 ? 'single' : ''}">
+              ${photos.map((p, idx) => `<img class="card-photo" src="${getPhotoUrl(p)}" onclick="openSpotLightbox('${s.id}', ${idx})" title="點擊檢視大圖 (${idx + 1}/${photos.length})" />`).join('')}
+            </div>` : '';
 
-        body.innerHTML = filteredSpots.map(s => {
-          const visits = s.visits || 1;
-          const spotLv = Math.min(5, Math.ceil(visits / 2));
           return `
             <div class="record-card">
               <div class="card-top">
                 <div class="card-title" onclick="flyToSpot(${s.lng}, ${s.lat})">
-                  ${s.photo ? '📸' : '📍'} ${s.name}
-                  <span class="lv-badge">Lv.${spotLv} (${visits}次)</span>
+                  ${photos.length ? '📸' : '📍'} ${escHtml(s.name)} <span class="lv-badge">Lv.${lv} (${v}次)</span>
                 </div>
-                <span style="font-size:11px; color:#6b7280;">${s.date || ''}</span>
+                <span style="font-size:11px; color:#6b7280;">${escHtml(s.date)}</span>
               </div>
-              <div class="card-meta">${s.townName}（每2次跳一階）</div>
-              ${s.photo ? `<img class="card-photo" src="${s.photo}" onclick="viewFullPhoto('${s.photo}')" title="點擊檢視大圖" />` : ''}
-              ${s.note ? `<div class="card-note">${s.note}</div>` : ''}
+              <div class="card-meta">${escHtml(s.townName)}（相簿 ${photos.length}/${MAX_PHOTOS_PER_SPOT} 張）</div>
+              ${galleryHtml}
+              ${s.note ? `<div class="card-note">${escHtml(s.note)}</div>` : ''}
               <div class="card-actions">
                 <button class="mini-btn" onclick="quickAddSpotVisit('${s.id}')">+1次</button>
-                <button class="mini-btn" onclick="flyToSpot(${s.lng}, ${s.lat})">飛躍定位</button>
-                <button class="mini-btn" onclick="editSpotById('${s.id}')">✏️ 編輯</button>
+                <button class="mini-btn" onclick="flyToSpot(${s.lng}, ${s.lat})">定位</button>
+                <button class="mini-btn" onclick="editSpotById('${s.id}')">📷 補圖/編輯</button>
                 <button class="mini-btn del" onclick="deleteSpot('${s.id}')">刪除</button>
               </div>
+            </div>`;
+        }).join('') : `<div class="empty-state">尚無符合篩選條件的景點紀錄</div>`;
+
+      } else {
+        body.innerHTML = countyStatsCache.map(({ county: c, done, total, pct }) => `
+          <div class="county-row" onclick="filterByCounty('${escHtml(c)}')">
+            <div class="county-header">
+              <span>${escHtml(c)}${pct === 100 ? '<span class="county-badge">🏆 完封制霸</span>' : ''}</span>
+              <span>${done} / ${total} (${pct}%)</span>
             </div>
-          `;
-        }).join('');
-
-      } else if (activeTab === 'counties') {
-        const countyVisited = {};
-        Object.keys(visitedRecords).forEach(code => {
-          const c = visitedRecords[code].county || (townMetaMap[code] && townMetaMap[code].county) || '其他';
-          countyVisited[c] = (countyVisited[c] || 0) + 1;
-        });
-
-        const sortedCounties = Object.entries(countyTotals).sort((a, b) => {
-          const pctA = (countyVisited[a[0]] || 0) / a[1];
-          const pctB = (countyVisited[b[0]] || 0) / b[1];
-          return pctB - pctA;
-        });
-
-        body.innerHTML = sortedCounties.map(([county, total]) => {
-          const done = countyVisited[county] || 0;
-          const pct = ((done / total) * 100).toFixed(0);
-          return `
-            <div class="county-row" onclick="filterByCounty('${county}')">
-              <div class="county-header">
-                <span>${county}</span>
-                <span>${done} / ${total} (${pct}%)</span>
-              </div>
-              <div class="county-bar"><div class="county-fill" style="width:${pct}%; background:${pct == 100 ? '#10b981' : '#3b82f6'};"></div></div>
-            </div>
-          `;
-        }).join('');
+            <div class="county-bar"><div class="county-fill" style="width:${pct}%; background:${pct === 100 ? '#10b981' : '#3b82f6'};"></div></div>
+          </div>
+        `).join('');
       }
     }
 
     async function adjustTownCount(code, delta) {
       if (!visitedRecords[code]) return;
-      const nextCount = (visitedRecords[code].count || 1) + delta;
-      if (nextCount <= 0) {
-        delete visitedRecords[code];
-      } else {
-        visitedRecords[code].count = nextCount;
-      }
-      await saveAllStorage();
-      syncColorsToMap();
+      const next = (visitedRecords[code].count || 1) + delta;
+      next <= 0 ? delete visitedRecords[code] : (visitedRecords[code].count = next);
+      await saveAllStorage(); syncColorsToMap();
     }
 
-    // --- 設置中心控制與安全密碼救援 ---
+    // 系統設定、空間計算與密碼救援
     function updateGpsButtonUI() {
-      const btn = document.getElementById('main-gps-btn');
-      if (appSettings.instantCheckin) {
-        btn.textContent = '⚡ 一鍵打卡';
-        btn.classList.add('instant');
-      } else {
-        btn.textContent = '📍 定位打卡';
-        btn.classList.remove('instant');
-      }
+      const btn = $('main-gps-btn');
+      btn.textContent = appSettings.instantCheckin ? '⚡ 一鍵打卡' : '📍 定位打卡';
+      btn.classList.toggle('instant', !!appSettings.instantCheckin);
     }
 
-    async function updateStorageUsageDisplay() {
-      const labelEl = document.getElementById('db-usage-label');
-      try {
-        const rawSize = JSON.stringify(visitedRecords).length + JSON.stringify(spotRecords).length;
-        const usedMB = (rawSize / (1024 * 1024)).toFixed(2);
-        if (navigator.storage && navigator.storage.estimate) {
-          const est = await navigator.storage.estimate();
-          const quotaMB = est.quota ? Math.round(est.quota / (1024 * 1024)) : '無上限';
-          labelEl.textContent = `已用 ${usedMB} MB / 可用約 ${quotaMB} MB`;
-        } else {
-          labelEl.textContent = `目前紀錄大小：${usedMB} MB`;
-        }
-      } catch (e) {
-        labelEl.textContent = '運行正常';
-      }
+    function updateStorageUsageDisplay() {
+      let totalBytes = 0, photoCount = 0;
+      spotRecords.forEach(s => {
+        normalizeSpotPhotos(s).forEach(p => {
+          photoCount++;
+          totalBytes += p instanceof Blob ? p.size : (typeof p === 'string' ? Math.round(p.length * 0.75) : 0);
+        });
+      });
+      const sizeStr = totalBytes >= 1048576
+        ? `${(totalBytes / 1048576).toFixed(1)} MB`
+        : `${Math.round(totalBytes / 1024)} KB`;
+      $('storage-usage-text').textContent = `共 ${photoCount} 張照片（約 ${sizeStr}）`;
     }
 
     function openSettingsModal() {
-      document.getElementById('setting-instant-checkin').checked = !!appSettings.instantCheckin;
-      document.getElementById('setting-fog-style').value = appSettings.fogStyle;
-      document.getElementById('setting-fog-color').value = appSettings.fogColor;
-      document.getElementById('setting-basemap').value = appSettings.basemap;
-      document.getElementById('setting-pin-zoom').value = appSettings.pinVisibleZoom;
-      document.getElementById('setting-zoom-val').textContent = appSettings.pinVisibleZoom;
-      document.getElementById('display-recovery-key').textContent = appSettings.recoveryKey;
-      
-      const bioBtn = document.getElementById('bind-bio-btn');
-      if (appSettings.biometricEnabled) {
-        bioBtn.textContent = '✅ 已綁定生物辨識';
-        bioBtn.style.color = '#059669';
-      } else {
-        bioBtn.textContent = '🧬 綁定 FaceID / 指紋';
-        bioBtn.style.color = '#374151';
-      }
-
-      document.getElementById('reset-pwd-input').value = '';
-      document.getElementById('old-reset-pwd').value = '';
-      document.getElementById('new-reset-pwd').value = '';
-      document.getElementById('settings-modal').style.display = 'flex';
+      $('setting-instant-checkin').checked = !!appSettings.instantCheckin;
+      $('setting-auto-collapse').checked = !!appSettings.autoCollapseMobile;
+      $('setting-fog-style').value = appSettings.fogStyle;
+      $('setting-fog-color').value = appSettings.fogColor;
+      $('setting-basemap').value = appSettings.basemap;
+      $('setting-pin-zoom').value = appSettings.pinVisibleZoom;
+      $('setting-zoom-val').textContent = appSettings.pinVisibleZoom;
+      $('display-recovery-key').textContent = appSettings.recoveryKey;
+      ['reset-pwd-input', 'old-reset-pwd', 'new-reset-pwd'].forEach(id => $(id).value = '');
       updateStorageUsageDisplay();
+      $('settings-modal').style.display = 'flex';
     }
 
     function closeSettingsModal() {
-      document.getElementById('settings-modal').style.display = 'none';
+      $('settings-modal').style.display = 'none';
+      resetViewportScroll();
     }
 
-    async function applySettings() {
-      const newInstant = document.getElementById('setting-instant-checkin').checked;
-      const newFogStyle = document.getElementById('setting-fog-style').value;
-      const newFogColor = document.getElementById('setting-fog-color').value;
-      const newBasemap = document.getElementById('setting-basemap').value;
-      const newPinZoom = parseFloat(document.getElementById('setting-pin-zoom').value);
-
-      document.getElementById('setting-zoom-val').textContent = newPinZoom;
-      document.getElementById('hint-zoom-val').textContent = newPinZoom;
+    function applySettings() {
+      const newBasemap = $('setting-basemap').value;
+      const newZoom = parseFloat($('setting-pin-zoom').value);
+      $('setting-zoom-val').textContent = $('hint-zoom-val').textContent = newZoom;
 
       if (newBasemap !== appSettings.basemap && map.getSource('nlsc-emap')) {
-        map.getSource('nlsc-emap').setTiles([
-          `https://wmts.nlsc.gov.tw/wmts/${newBasemap}/default/GoogleMapsCompatible/{z}/{y}/{x}`
-        ]);
+        map.getSource('nlsc-emap').setTiles([`https://wmts.nlsc.gov.tw/wmts/${newBasemap}/default/GoogleMapsCompatible/{z}/{y}/{x}`]);
       }
-
-      appSettings.instantCheckin = newInstant;
-      appSettings.fogStyle = newFogStyle;
-      appSettings.fogColor = newFogColor;
-      appSettings.basemap = newBasemap;
-      appSettings.pinVisibleZoom = newPinZoom;
-
-      await saveSettingsStorage();
-      updateGpsButtonUI();
-      syncColorsToMap();
-      updateMarkerVisibility();
+      Object.assign(appSettings, {
+        instantCheckin: $('setting-instant-checkin').checked,
+        autoCollapseMobile: $('setting-auto-collapse').checked,
+        fogStyle: $('setting-fog-style').value,
+        fogColor: $('setting-fog-color').value,
+        basemap: newBasemap,
+        pinVisibleZoom: newZoom
+      });
+      saveSettings(); updateGpsButtonUI(); syncColorsToMap(); updateMarkerVisibility();
     }
 
     async function updateResetPassword() {
-      const oldPwd = document.getElementById('old-reset-pwd').value;
-      const newPwd = document.getElementById('new-reset-pwd').value.trim();
-
-      if (oldPwd !== appSettings.resetPassword) {
-        alert('❌ 目前密碼輸入錯誤，無法變更密碼！');
-        return;
-      }
-      if (newPwd.length < 4) {
-        alert('新密碼請至少輸入 4 個字元！');
-        return;
-      }
-      appSettings.resetPassword = newPwd;
-      await saveSettingsStorage();
-      document.getElementById('old-reset-pwd').value = '';
-      document.getElementById('new-reset-pwd').value = '';
+      if ($('old-reset-pwd').value !== appSettings.resetPassword) return alert('❌ 目前密碼輸入錯誤！');
+      const next = $('new-reset-pwd').value.trim();
+      if (next.length < 4) return alert('新密碼請至少輸入 4 個字元！');
+      appSettings.resetPassword = next;
+      await saveSettings();
+      $('old-reset-pwd').value = $('new-reset-pwd').value = '';
       alert('✅ 密碼已成功變更！請妥善保存您的救援復原碼。');
     }
 
     function copyRecoveryKey() {
       navigator.clipboard?.writeText(appSettings.recoveryKey);
-      alert(`已複製救援復原碼：${appSettings.recoveryKey}\n請截圖或存放在記事本中，忘記密碼時可用此密鑰重設。`);
-    }
-
-    async function bindBiometricAuth() {
-      if (!window.PublicKeyCredential) {
-        alert('此瀏覽器或目前網址環境不支援生物辨識，請使用「救援復原碼」作為備援。');
-        return;
-      }
-      try {
-        const challenge = new Uint8Array(32);
-        window.crypto.getRandomValues(challenge);
-        const cred = await navigator.credentials.create({
-          publicKey: {
-            challenge,
-            rp: { name: "臺灣旅遊足跡地圖" },
-            user: { id: new Uint8Array(16), name: "footprint_owner", displayName: "地圖擁有者" },
-            pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
-            authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required" },
-            timeout: 60000
-          }
-        });
-        if (cred) {
-          appSettings.biometricEnabled = true;
-          await saveSettingsStorage();
-          document.getElementById('bind-bio-btn').textContent = '✅ 已綁定生物辨識';
-          document.getElementById('bind-bio-btn').style.color = '#059669';
-          alert('✅ 已成功綁定本機生物辨識（Face ID / 指紋 / Windows Hello）！');
-        }
-      } catch (e) {
-        alert('生物辨識綁定取消或目前環境不支援（需在 HTTPS 網址下使用）。');
-      }
+      alert(`已複製救援復原碼：${appSettings.recoveryKey}`);
     }
 
     async function recoverPasswordFlow() {
-      if (appSettings.biometricEnabled && window.PublicKeyCredential) {
-        try {
-          const challenge = new Uint8Array(32);
-          window.crypto.getRandomValues(challenge);
-          await navigator.credentials.get({
-            publicKey: { challenge, userVerification: "required", timeout: 60000 }
-          });
-          const nextPwd = prompt('🧬 生物辨識驗證通過！請輸入新的重置密碼（至少 4 碼）：');
-          if (nextPwd && nextPwd.trim().length >= 4) {
-            appSettings.resetPassword = nextPwd.trim();
-            await saveSettingsStorage();
-            alert('✅ 密碼已透過生物辨識重設完成！');
-          }
-          return;
-        } catch (e) {}
-      }
-
-      const inputKey = prompt('請輸入您的 12 碼「救援復原碼」（例如 TW-XXXX-XXXX）：');
-      if (!inputKey) return;
-      if (inputKey.trim().toUpperCase() === appSettings.recoveryKey) {
-        const nextPwd = prompt('🔑 救援密鑰驗證通過！請輸入新的密碼（至少 4 碼）：');
-        if (nextPwd && nextPwd.trim().length >= 4) {
-          appSettings.resetPassword = nextPwd.trim();
-          appSettings.recoveryKey = 'TW-' + Math.random().toString(36).substring(2, 6).toUpperCase() + '-' + Math.random().toString(36).substring(2, 6).toUpperCase();
-          document.getElementById('display-recovery-key').textContent = appSettings.recoveryKey;
-          await saveSettingsStorage();
-          alert(`✅ 密碼已重設！系統已為您產生新的救援復原碼：${appSettings.recoveryKey}`);
-        }
-      } else {
-        alert('❌ 救援復原碼錯誤！');
+      const key = prompt('請輸入您的 12 碼「救援復原碼」（例如 TW-XXXX-XXXX）：');
+      if (!key) return;
+      if (key.trim().toUpperCase() !== appSettings.recoveryKey) return alert('❌ 救援復原碼錯誤！');
+      const next = prompt('🔑 救援密鑰驗證通過！請輸入新密碼（至少 4 碼）：');
+      if (next && next.trim().length >= 4) {
+        appSettings.resetPassword = next.trim();
+        appSettings.recoveryKey = genRecoveryKey();
+        $('display-recovery-key').textContent = appSettings.recoveryKey;
+        await saveSettings();
+        alert(`✅ 密碼已重設！新的救援復原碼為：${appSettings.recoveryKey}`);
       }
     }
 
     async function executeProtectedReset() {
-      const inputPwd = document.getElementById('reset-pwd-input').value;
-      if (inputPwd !== appSettings.resetPassword) {
-        alert('❌ 密碼錯誤！無法執行重置。');
-        return;
-      }
-      if (!confirm('密碼驗證通過！確定要重新覆蓋全臺迷霧並清空所有紀錄嗎？')) return;
-
+      if ($('reset-pwd-input').value !== appSettings.resetPassword) return alert('❌ 密碼錯誤！');
+      if (!confirm('密碼驗證通過！確定要重新覆蓋全臺迷霧並清空所有紀錄與照片快取嗎？')) return;
+      clearBlobUrlCache();
       visitedRecords = {};
       spotRecords = [];
-      if (activeSpotPopup) activeSpotPopup.remove();
       await saveAllStorage();
       syncColorsToMap();
       renderSpotMarkers();
       closeSettingsModal();
-      document.getElementById('status-msg').textContent = '🌫️ 已重新封印全臺迷霧並重置資料';
+      $('status-msg').textContent = '🌫️ 已重新封印全臺迷霧並清空記憶體快取';
     }
 
-    function flyToTown(code) {
-      const meta = townMetaMap[code];
-      if (meta && meta.center) {
-        map.flyTo({ center: meta.center, zoom: 11.5, duration: 1000 });
-      }
-    }
-
-    function flyToSpot(lng, lat) {
+    const flyToTown = code => {
+      if (!townMetaMap[code]?.center) return;
+      if (isMobileScreen()) toggleDrawer(false);
+      map.flyTo({ center: townMetaMap[code].center, zoom: 11.5, duration: 1000 });
+    };
+    const flyToSpot = (lng, lat) => {
+      if (isMobileScreen()) toggleDrawer(false);
       map.flyTo({ center: [lng, lat], zoom: 14.5, duration: 1000 });
-    }
+    };
+    const filterByCounty = c => { $('county-filter').value = c; switchTab('towns'); };
+    const changeTownColor = async (code, color) => { if (visitedRecords[code]) { visitedRecords[code].color = color; await saveAllStorage(); syncColorsToMap(); } };
+    const removeTown = async code => { delete visitedRecords[code]; await saveAllStorage(); syncColorsToMap(); };
 
-    function filterByCounty(county) {
-      document.getElementById('county-filter').value = county;
-      switchTab('towns');
-    }
+    document.querySelectorAll('.color-btn').forEach(btn => btn.addEventListener('click', () => {
+      document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      selectedColor = btn.dataset.color;
+      renderLegendSteps();
+    }));
 
-    async function changeTownColor(code, newColor) {
-      if (visitedRecords[code]) {
-        visitedRecords[code].color = newColor;
-        await saveAllStorage();
-        syncColorsToMap();
-      }
-    }
-
-    async function removeTown(code) {
-      delete visitedRecords[code];
-      await saveAllStorage();
-      syncColorsToMap();
-    }
-
-    document.querySelectorAll('.color-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        selectedColor = btn.dataset.color;
-        renderLegendSteps();
-      });
-    });
-
-    document.getElementById('custom-color').addEventListener('input', (e) => {
+    $('custom-color').addEventListener('input', e => {
       document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
       selectedColor = e.target.value;
       renderLegendSteps();
@@ -2420,63 +2304,78 @@
 
     function updateStats() {
       const count = Object.keys(visitedRecords).length;
-      const percent = ((count / 368) * 100).toFixed(1);
-      document.getElementById('visited-count').textContent = count;
-      document.getElementById('mini-count').textContent = count;
-      document.getElementById('visited-percent').textContent = `${percent}%`;
-      document.getElementById('progress-fill').style.width = `${percent}%`;
-      document.getElementById('spot-count').textContent = spotRecords.length;
-      document.getElementById('tab-town-num').textContent = count;
-      document.getElementById('tab-spot-num').textContent = spotRecords.length;
+      const pct = ((count / 368) * 100).toFixed(1);
+      $('visited-count').textContent = $('mini-count').textContent = $('tab-town-num').textContent = count;
+      $('visited-percent').textContent = `${pct}%`;
+      $('progress-fill').style.width = `${isNaN(parseFloat(pct)) ? 0 : pct}%`;
+      $('spot-count').textContent = $('tab-spot-num').textContent = spotRecords.length;
+      recomputeCountyStats();
     }
 
-    function exportData() {
-      const backup = {
-        version: '4.0-indexeddb',
-        exportedAt: new Date().toISOString(),
-        settings: appSettings,
-        towns: visitedRecords,
-        spots: spotRecords
-      };
+    // 匯出備份
+    async function exportData() {
+      const statusEl = $('status-msg');
+      statusEl.textContent = '📤 正在打包備份檔案...';
+      const serializedSpots = await Promise.all(spotRecords.map(async s => {
+        const photos = await Promise.all(normalizeSpotPhotos(s).map(p => blobToDataURL(p)));
+        const { photo, ...rest } = s;
+        return { ...rest, photos: photos.filter(Boolean) };
+      }));
+
+      const backup = { version: '7.0', exportedAt: new Date().toISOString(), settings: appSettings, towns: visitedRecords, spots: serializedSpots };
       const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `台灣RPG足跡備份_${new Date().toISOString().split('T')[0]}.json`;
+      const a = Object.assign(document.createElement('a'), { href: url, download: `台灣RPG足跡備份_${getLocalDateStr()}.json` });
       document.body.appendChild(a);
       a.click();
       a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      URL.revokeObjectURL(url);
+      statusEl.textContent = '✅ 備份檔案匯出完成！';
     }
 
     function importData(event) {
       const file = event.target.files[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = async (e) => {
+      reader.onload = async e => {
         try {
           const parsed = JSON.parse(e.target.result);
+          clearBlobUrlCache();
           if (parsed.towns || parsed.spots) {
             visitedRecords = parsed.towns || {};
-            spotRecords = parsed.spots || [];
-            if (parsed.settings) {
-              appSettings = { ...appSettings, ...parsed.settings };
-              await saveSettingsStorage();
-              updateGpsButtonUI();
-            }
+            spotRecords = (parsed.spots || []).map(s => {
+              const blobs = normalizeSpotPhotos(s).map(p => typeof p === 'string' && p.startsWith('data:') ? (dataURLToBlob(p) || p) : p);
+              const { photo, ...rest } = s;
+              return { ...rest, photos: blobs.slice(0, MAX_PHOTOS_PER_SPOT) };
+            });
+            if (parsed.settings) { Object.assign(appSettings, parsed.settings); await saveSettings(); updateGpsButtonUI(); }
           } else {
             visitedRecords = parsed;
           }
           await saveAllStorage();
           syncColorsToMap();
           renderSpotMarkers();
-          alert('✅ 備份檔案還原成功並已存入 IndexedDB！');
-        } catch (err) {
-          alert('❌ 匯入失敗：檔案格式不正確');
-        }
+          alert('✅ 備份檔案還原成功！');
+        } catch { alert('❌ 匯入失敗：檔案格式不正確'); }
         event.target.value = '';
+        resetViewportScroll();
       };
       reader.readAsText(file);
+    }
+
+    function resetViewportScroll() {
+      window.scrollTo(0, 0);
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+      if (typeof map !== 'undefined' && map) map.resize();
+    }
+
+    window.addEventListener('resize', resetViewportScroll);
+    window.addEventListener('orientationchange', () => setTimeout(resetViewportScroll, 200));
+    document.addEventListener('focusout', () => setTimeout(resetViewportScroll, 100));
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', resetViewportScroll);
+      window.visualViewport.addEventListener('scroll', resetViewportScroll);
     }
   </script>
 </body>
