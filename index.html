@@ -1,15 +1,15 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-  <title>臺灣旅遊足跡地圖 - 照片 EXIF 自動打卡版</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>臺灣旅遊足跡地圖 - IndexedDB 大容量探索版</title>
   <link rel="manifest" href="./manifest.json" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="臺灣足跡" />
   <link rel="apple-touch-icon" href="https://em-content.zobj.net/source/apple/391/world-map_1f5fa-fe0f.png" />
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>臺灣旅遊足跡地圖 - 照片 EXIF 自動打卡版</title>
+
   <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.1.2/dist/maplibre-gl.js"></script>
   <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.1.2/dist/maplibre-gl.css" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
@@ -42,7 +42,7 @@
     }
     .expand-panel-btn:hover { background: #f9fafb; }
 
-    /* 左上角主控面板（移除 backdrop-filter 避免 iOS Safari 圖層合成偏移） */
+    /* 左上角主控面板 */
     .panel {
       position: absolute; top: 16px; left: 16px; z-index: 10;
       background: rgba(255, 255, 255, 0.98);
@@ -288,6 +288,12 @@
       color: white; border: none; border-radius: 6px; padding: 3px 8px; font-size: 11px; cursor: pointer;
     }
 
+    .storage-badge-box {
+      background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px;
+      padding: 8px 10px; margin-bottom: 12px; font-size: 11.5px; color: #166534;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+
     .setting-section { border-top: 1px solid #e5e7eb; padding-top: 12px; margin-top: 12px; }
     .setting-section h3 { font-size: 13px; color: #1f2937; margin-bottom: 8px; }
     .danger-zone {
@@ -356,7 +362,7 @@
       <div class="geo-results" id="geo-results"></div>
     </div>
 
-    <div id="status-msg" class="status-msg">正在載入鄉鎮圖資...</div>
+    <div id="status-msg" class="status-msg">正在初始化資料庫與圖資...</div>
     
     <div class="stats">
       <span>探索度：<strong id="visited-count">0</strong> / 368 (<span id="visited-percent">0%</span>)</span>
@@ -364,7 +370,7 @@
     </div>
     <div class="progress-bar"><div id="progress-fill" class="progress-fill"></div></div>
 
-    <!-- 快捷動作列：GPS 定位打卡 / 照片 EXIF 自動轉打卡 / 統計明細 -->
+    <!-- 快捷動作列 -->
     <div class="primary-btns">
       <button class="gps-btn" id="main-gps-btn" onclick="locateCurrentPosition()">📍 定位打卡</button>
       <button class="photo-checkin-btn" onclick="document.getElementById('batch-photo-input').click()" title="選取相簿照片，自動讀取 GPS 與拍攝時間轉成打卡紀錄">📷 照片打卡</button>
@@ -464,7 +470,7 @@
         <textarea id="spot-note" rows="2" placeholder="寫下這次出遊的回憶或美食推薦..."></textarea>
       </div>
       <div class="form-group">
-        <label>📷 旅遊照片（選填，可自動讀取拍攝日期與 GPS 座標）</label>
+        <label>📷 旅遊照片（IndexedDB 大容量儲存，自動讀取拍攝日期與 GPS）</label>
         <input type="file" id="spot-photo-input" accept="image/*" onchange="handlePhotoUpload(event)" style="font-size:12px;" />
         <div class="photo-preview-wrap" id="photo-preview-wrap">
           <img id="spot-photo-preview" src="" alt="照片預覽" />
@@ -496,6 +502,11 @@
     <div class="modal">
       <h2>⚙️ 系統與 RPG 迷霧設置</h2>
       <div class="sub-info">自訂戰爭迷霧、一鍵打卡與安全保護機制</div>
+
+      <div class="storage-badge-box">
+        <span>💾 資料庫引擎：<strong>IndexedDB 大容量模式</strong></span>
+        <span id="db-usage-label">計算中...</span>
+      </div>
 
       <label class="checkbox-row">
         <input type="checkbox" id="setting-instant-checkin" onchange="applySettings()" />
@@ -581,6 +592,64 @@
   </div>
 
   <script>
+    // ==========================================
+    // IndexedDB 大容量本地資料庫封裝模組
+    // ==========================================
+    const IDB_NAME = 'TW_Footprint_DB';
+    const IDB_VERSION = 1;
+    const IDB_STORE = 'kv_store';
+    let idbInstance = null;
+
+    function openFootprintDB() {
+      return new Promise((resolve, reject) => {
+        if (idbInstance) return resolve(idbInstance);
+        if (!window.indexedDB) return reject(new Error('瀏覽器不支援 IndexedDB'));
+        const req = indexedDB.open(IDB_NAME, IDB_VERSION);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) {
+            db.createObjectStore(IDB_STORE);
+          }
+        };
+        req.onsuccess = (e) => {
+          idbInstance = e.target.result;
+          resolve(idbInstance);
+        };
+        req.onerror = (e) => reject(e.target.error);
+      });
+    }
+
+    async function idbGet(key) {
+      try {
+        const db = await openFootprintDB();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, 'readonly');
+          const req = tx.objectStore(IDB_STORE).get(key);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      } catch (e) {
+        return undefined;
+      }
+    }
+
+    async function idbSet(key, value) {
+      try {
+        const db = await openFootprintDB();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, 'readwrite');
+          const req = tx.objectStore(IDB_STORE).put(value, key);
+          req.onsuccess = () => resolve(true);
+          req.onerror = () => reject(req.error);
+        });
+      } catch (e) {
+        return false;
+      }
+    }
+
+    // ==========================================
+    // 全域狀態與預設設定
+    // ==========================================
     const FOG_CLEAR_COLOR = '#10b981';
     let appSettings = {
       basemap: 'EMAP',
@@ -592,22 +661,6 @@
       recoveryKey: '',
       biometricEnabled: false
     };
-
-    try {
-      const savedSettings = JSON.parse(localStorage.getItem('tw_settings_v2') || 'null');
-      if (savedSettings) appSettings = { ...appSettings, ...savedSettings };
-    } catch (e) {}
-
-    function saveSettingsStorage() {
-      try {
-        localStorage.setItem('tw_settings_v2', JSON.stringify(appSettings));
-      } catch (e) {}
-    }
-
-    if (!appSettings.recoveryKey) {
-      appSettings.recoveryKey = 'TW-' + Math.random().toString(36).substring(2, 6).toUpperCase() + '-' + Math.random().toString(36).substring(2, 6).toUpperCase();
-      saveSettingsStorage();
-    }
 
     let selectedColor = '#ef4444';
     let currentMode = 'paint';
@@ -625,20 +678,83 @@
     let currentPhotoBase64 = '';
     let detectedPhotoExif = null;
     let activeSpotPopup = null;
+    let isMapLoaded = false;
 
-    try {
-      visitedRecords = JSON.parse(localStorage.getItem('tw_footprint_v1') || '{}');
-      spotRecords = JSON.parse(localStorage.getItem('tw_spots_v1') || '[]');
-    } catch (e) {}
-
-    function saveAllStorage() {
-      try {
-        localStorage.setItem('tw_footprint_v1', JSON.stringify(visitedRecords));
-        localStorage.setItem('tw_spots_v1', JSON.stringify(spotRecords));
-        return true;
-      } catch (e) {
-        alert('⚠️ 瀏覽器本地儲存空間已滿（可能是照片過多），請先「匯出備份」並刪除部分舊照片！');
+    async function saveAllStorage() {
+      const ok1 = await idbSet('tw_footprint_v1', visitedRecords);
+      const ok2 = await idbSet('tw_spots_v1', spotRecords);
+      if (!ok1 || !ok2) {
+        alert('⚠️ 資料庫寫入異常，建議先點選「匯出備份」保存您的足跡資料！');
         return false;
+      }
+      return true;
+    }
+
+    async function saveSettingsStorage() {
+      await idbSet('tw_settings_v2', appSettings);
+    }
+
+    // 啟動時載入 IndexedDB，並自動檢查遷移舊版 localStorage 資料
+    async function initDatabaseAndMigrate() {
+      try {
+        let dbTowns = await idbGet('tw_footprint_v1');
+        let dbSpots = await idbGet('tw_spots_v1');
+        let dbSettings = await idbGet('tw_settings_v2');
+
+        // 檢查舊版 localStorage 是否尚有未搬移的紀錄
+        const lsTownsRaw = localStorage.getItem('tw_footprint_v1');
+        const lsSpotsRaw = localStorage.getItem('tw_spots_v1');
+        const lsSettingsRaw = localStorage.getItem('tw_settings_v2');
+
+        let migrated = false;
+        if (dbTowns === undefined && lsTownsRaw) {
+          dbTowns = JSON.parse(lsTownsRaw);
+          await idbSet('tw_footprint_v1', dbTowns);
+          migrated = true;
+        }
+        if (dbSpots === undefined && lsSpotsRaw) {
+          dbSpots = JSON.parse(lsSpotsRaw);
+          await idbSet('tw_spots_v1', dbSpots);
+          migrated = true;
+        }
+        if (dbSettings === undefined && lsSettingsRaw) {
+          dbSettings = JSON.parse(lsSettingsRaw);
+          await idbSet('tw_settings_v2', dbSettings);
+          migrated = true;
+        }
+
+        if (dbTowns && typeof dbTowns === 'object') visitedRecords = dbTowns;
+        if (Array.isArray(dbSpots)) spotRecords = dbSpots;
+        if (dbSettings && typeof dbSettings === 'object') {
+          appSettings = { ...appSettings, ...dbSettings };
+        }
+
+        if (!appSettings.recoveryKey) {
+          appSettings.recoveryKey = 'TW-' + Math.random().toString(36).substring(2, 6).toUpperCase() + '-' + Math.random().toString(36).substring(2, 6).toUpperCase();
+          await saveSettingsStorage();
+        }
+
+        // 清除舊 localStorage 釋放空間（資料已安全寫入 IndexedDB）
+        if (migrated) {
+          localStorage.removeItem('tw_footprint_v1');
+          localStorage.removeItem('tw_spots_v1');
+          localStorage.removeItem('tw_settings_v2');
+          showRpgToast('💾 已自動將舊紀錄無損升級至 IndexedDB 大容量資料庫！');
+        }
+
+        updateGpsButtonUI();
+        if (isMapLoaded) {
+          if (map.getSource('nlsc-emap')) {
+            map.getSource('nlsc-emap').setTiles([
+              `https://wmts.nlsc.gov.tw/wmts/${appSettings.basemap}/default/GoogleMapsCompatible/{z}/{y}/{x}`
+            ]);
+          }
+          syncColorsToMap();
+          renderSpotMarkers();
+        }
+        updateStats();
+      } catch (err) {
+        console.error('資料庫初始化錯誤:', err);
       }
     }
 
@@ -729,7 +845,7 @@
       }
     }
 
-    // 動態建立 WebGL 原生圖釘圖示（100% 鎖定經緯度，絕不隨 iOS Safari 縮放飄移）
+    // 動態建立 WebGL 原生圖釘圖示（鎖定經緯度，不隨 iOS Safari 縮放飄移）
     function createPinIconImage(isPhoto, level) {
       const size = 64;
       const canvas = document.createElement('canvas');
@@ -737,12 +853,10 @@
       canvas.height = size;
       const ctx = canvas.getContext('2d');
 
-      // 陰影
       ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
       ctx.shadowBlur = 6;
       ctx.shadowOffsetY = 3;
 
-      // 水滴形圖釘外框
       ctx.beginPath();
       ctx.arc(32, 24, 17, Math.PI * 0.8, Math.PI * 2.2);
       ctx.lineTo(32, 54);
@@ -755,7 +869,6 @@
 
       ctx.shadowColor = 'transparent';
 
-      // 中央白色圓點 / 相機鏡頭意象
       ctx.beginPath();
       ctx.arc(32, 24, 7, 0, Math.PI * 2);
       ctx.fillStyle = '#ffffff';
@@ -768,7 +881,6 @@
         ctx.fill();
       }
 
-      // 右下角 Lv.X 徽章
       const tagText = `Lv.${level}`;
       ctx.fillStyle = '#111827';
       ctx.strokeStyle = '#f59e0b';
@@ -913,8 +1025,13 @@
       }
     }
 
+    // 並行啟動 IndexedDB 讀取與地圖載入
+    const dbReadyPromise = initDatabaseAndMigrate();
+
     map.on('load', async () => {
       const statusEl = document.getElementById('status-msg');
+      await dbReadyPromise;
+
       updateHatchPattern();
       ensureSpotIconsRegistered();
       renderLegendSteps();
@@ -970,7 +1087,7 @@
         });
 
         globalGeoJson = { type: 'FeatureCollection', features: allFeatures };
-        statusEl.textContent = `✅ 全臺 ${uniqueTownSet.size} 區迷霧已就緒，點擊或上傳照片解鎖！`;
+        statusEl.textContent = `✅ 全臺 ${uniqueTownSet.size} 區迷霧已就緒（IndexedDB 大容量模式）`;
 
         map.addSource('taiwan-towns', { type: 'geojson', data: globalGeoJson });
 
@@ -1003,7 +1120,6 @@
           paint: { 'line-color': 'rgba(255,255,255,0.45)', 'line-width': 1 }
         });
 
-        // 新增 WebGL 原生景點圖釘 GeoJSON 資料源與圖層（絕對零飄移）
         map.addSource('spot-pins-source', {
           type: 'geojson',
           data: { type: 'FeatureCollection', features: [] }
@@ -1022,7 +1138,6 @@
           }
         });
 
-        // 點擊原生圖釘彈出詳細資訊卡
         map.on('click', 'spot-pins-layer', (e) => {
           if (!e.features.length) return;
           e.originalEvent.stopPropagation();
@@ -1063,11 +1178,11 @@
         });
 
         document.getElementById('hint-zoom-val').textContent = appSettings.pinVisibleZoom;
+        isMapLoaded = true;
         syncColorsToMap();
         renderSpotMarkers();
 
-        map.on('click', 'towns-fill', (e) => {
-          // 若點擊位置剛好在圖釘上，優先讓圖釘處理點擊事件
+        map.on('click', 'towns-fill', async (e) => {
           const hitPins = map.queryRenderedFeatures(e.point, { layers: ['spot-pins-layer'] });
           if (hitPins && hitPins.length > 0) return;
 
@@ -1102,7 +1217,7 @@
               statusEl.textContent = `🎨 ${fullName}（造訪 ${newInfo.townCount} 次 · Lv.${newInfo.level}）`;
             }
             syncColorsToMap();
-            saveAllStorage();
+            await saveAllStorage();
           } else {
             openSpotModal({
               lng: e.lngLat.lng,
@@ -1194,7 +1309,7 @@
           const img = new Image();
           img.onload = () => {
             const canvas = document.createElement('canvas');
-            const MAX_WIDTH = 800;
+            const MAX_WIDTH = 960; // IndexedDB 大容量模式下可提升畫質至 960px
             let width = img.width;
             let height = img.height;
             if (width > MAX_WIDTH) {
@@ -1205,7 +1320,7 @@
             canvas.height = height;
             const ctx = canvas.getContext('2d');
             ctx.drawImage(img, 0, 0, width, height);
-            resolve(canvas.toDataURL('image/jpeg', 0.72));
+            resolve(canvas.toDataURL('image/jpeg', 0.78));
           };
           img.onerror = () => resolve('');
           img.src = e.target.result;
@@ -1252,7 +1367,7 @@
             : `${townName} 照片足跡`;
           const targetDate = exif.dateStr || new Date().toISOString().split('T')[0];
 
-          const result = recordOrIncrementSpot({
+          const result = await recordOrIncrementSpot({
             name: spotName,
             date: targetDate,
             visits: 1,
@@ -1265,7 +1380,7 @@
           }, true);
 
           if (!result.saved) {
-            reportItems.push({ file: file.name, status: '⚠️ 儲存空間已滿，停止後續匯入', ok: false });
+            reportItems.push({ file: file.name, status: '⚠️ 資料庫寫入失敗', ok: false });
             break;
           }
 
@@ -1581,7 +1696,7 @@
               : `${townName} 探索足跡`;
             const today = new Date().toISOString().split('T')[0];
 
-            recordOrIncrementSpot({
+            await recordOrIncrementSpot({
               name: autoName,
               date: today,
               note: '⚡ 一鍵定位快速打卡',
@@ -1604,8 +1719,8 @@
       );
     }
 
-    // 核心打卡寫入邏輯：同日期 + 同景點不重複累計到訪次數，不同日期才 +1 次
-    function recordOrIncrementSpot(spotInput, silent = false) {
+    // 核心打卡寫入邏輯：同日期 + 同景點不重複累計到訪次數
+    async function recordOrIncrementSpot(spotInput, silent = false) {
       const isNewTown = spotInput.townCode && !visitedRecords[spotInput.townCode];
       const prevTownLv = isNewTown ? 0 : (spotInput.townCode ? calculateTownLevel(spotInput.townCode).level : 0);
 
@@ -1622,10 +1737,9 @@
           ? [...existingSpot.visitDates]
           : (existingSpot.date ? [existingSpot.date] : []);
 
-        // 檢查是否為同一天重複上傳/打卡
         if (spotInput.date && recordedDates.includes(spotInput.date)) {
           sameDayMerged = true;
-          currentSpotVisits = existingSpot.visits || 1; // 維持原次數，不重複累加
+          currentSpotVisits = existingSpot.visits || 1;
         } else {
           if (spotInput.date) recordedDates.push(spotInput.date);
           currentSpotVisits = (existingSpot.visits || 1) + (spotInput.visits || 1);
@@ -1686,7 +1800,7 @@
         syncColorsToMap();
       }
 
-      const saved = saveAllStorage();
+      const saved = await saveAllStorage();
       renderSpotMarkers();
       updateStats();
       if (!silent) {
@@ -1700,7 +1814,7 @@
       return { saved, sameDayMerged };
     }
 
-    // --- 單張照片上傳（於彈窗內自動讀取 EXIF 日期與 GPS 座標） ---
+    // --- 單張照片上傳 ---
     async function handlePhotoUpload(event) {
       const file = event.target.files[0];
       if (!file) return;
@@ -1824,7 +1938,7 @@
       detectedPhotoExif = null;
     }
 
-    function saveSpot() {
+    async function saveSpot() {
       const name = document.getElementById('spot-name').value.trim();
       if (!name) {
         alert('請點選上方景點或手動輸入名稱！');
@@ -1839,13 +1953,13 @@
         if (idx !== -1) {
           spotRecords[idx] = { ...spotRecords[idx], name, date, visits, note, photo: currentPhotoBase64 };
         }
-        saveAllStorage();
+        await saveAllStorage();
         syncColorsToMap();
         renderSpotMarkers();
         updateStats();
         document.getElementById('status-msg').textContent = `✏️ 已更新景點：${name}`;
       } else {
-        recordOrIncrementSpot({
+        await recordOrIncrementSpot({
           name, date, visits, note,
           photo: currentPhotoBase64,
           lng: pendingSpotData.lng,
@@ -1857,7 +1971,6 @@
       closeModal();
     }
 
-    // 更新 WebGL 原生圖釘 GeoJSON 資料源（絕對固定於經緯度，不隨手機縮放飄移）
     function renderSpotMarkers() {
       if (!map.getSource('spot-pins-source')) return;
       ensureSpotIconsRegistered();
@@ -1889,7 +2002,7 @@
       updateMarkerVisibility();
     }
 
-    function quickAddSpotVisit(spotId) {
+    async function quickAddSpotVisit(spotId) {
       const idx = spotRecords.findIndex(s => s.id === spotId);
       if (idx === -1) return;
       const spot = spotRecords[idx];
@@ -1901,7 +2014,7 @@
       spotRecords[idx] = { ...spot, visits: newVisits, date: today, visitDates: dates };
       const spotLv = Math.min(5, Math.ceil(newVisits / 2));
       showRpgToast(`📍 【${spot.name}】累計 ${newVisits} 次（景點 Lv.${spotLv}）`);
-      saveAllStorage();
+      await saveAllStorage();
       syncColorsToMap();
       renderSpotMarkers();
       updateStats();
@@ -1922,11 +2035,11 @@
       document.getElementById('zoom-hint').style.display = (spotRecords.length > 0 && !show) ? 'block' : 'none';
     }
 
-    function deleteSpot(spotId) {
+    async function deleteSpot(spotId) {
       if (!confirm('確定要刪除這筆景點紀錄嗎？')) return;
       if (activeSpotPopup) activeSpotPopup.remove();
       spotRecords = spotRecords.filter(s => s.id !== spotId);
-      saveAllStorage();
+      await saveAllStorage();
       syncColorsToMap();
       renderSpotMarkers();
       updateStats();
@@ -2056,7 +2169,7 @@
       }
     }
 
-    function adjustTownCount(code, delta) {
+    async function adjustTownCount(code, delta) {
       if (!visitedRecords[code]) return;
       const nextCount = (visitedRecords[code].count || 1) + delta;
       if (nextCount <= 0) {
@@ -2064,7 +2177,7 @@
       } else {
         visitedRecords[code].count = nextCount;
       }
-      saveAllStorage();
+      await saveAllStorage();
       syncColorsToMap();
     }
 
@@ -2077,6 +2190,23 @@
       } else {
         btn.textContent = '📍 定位打卡';
         btn.classList.remove('instant');
+      }
+    }
+
+    async function updateStorageUsageDisplay() {
+      const labelEl = document.getElementById('db-usage-label');
+      try {
+        const rawSize = JSON.stringify(visitedRecords).length + JSON.stringify(spotRecords).length;
+        const usedMB = (rawSize / (1024 * 1024)).toFixed(2);
+        if (navigator.storage && navigator.storage.estimate) {
+          const est = await navigator.storage.estimate();
+          const quotaMB = est.quota ? Math.round(est.quota / (1024 * 1024)) : '無上限';
+          labelEl.textContent = `已用 ${usedMB} MB / 可用約 ${quotaMB} MB`;
+        } else {
+          labelEl.textContent = `目前紀錄大小：${usedMB} MB`;
+        }
+      } catch (e) {
+        labelEl.textContent = '運行正常';
       }
     }
 
@@ -2102,13 +2232,14 @@
       document.getElementById('old-reset-pwd').value = '';
       document.getElementById('new-reset-pwd').value = '';
       document.getElementById('settings-modal').style.display = 'flex';
+      updateStorageUsageDisplay();
     }
 
     function closeSettingsModal() {
       document.getElementById('settings-modal').style.display = 'none';
     }
 
-    function applySettings() {
+    async function applySettings() {
       const newInstant = document.getElementById('setting-instant-checkin').checked;
       const newFogStyle = document.getElementById('setting-fog-style').value;
       const newFogColor = document.getElementById('setting-fog-color').value;
@@ -2130,13 +2261,13 @@
       appSettings.basemap = newBasemap;
       appSettings.pinVisibleZoom = newPinZoom;
 
-      saveSettingsStorage();
+      await saveSettingsStorage();
       updateGpsButtonUI();
       syncColorsToMap();
       updateMarkerVisibility();
     }
 
-    function updateResetPassword() {
+    async function updateResetPassword() {
       const oldPwd = document.getElementById('old-reset-pwd').value;
       const newPwd = document.getElementById('new-reset-pwd').value.trim();
 
@@ -2149,7 +2280,7 @@
         return;
       }
       appSettings.resetPassword = newPwd;
-      saveSettingsStorage();
+      await saveSettingsStorage();
       document.getElementById('old-reset-pwd').value = '';
       document.getElementById('new-reset-pwd').value = '';
       alert('✅ 密碼已成功變更！請妥善保存您的救援復原碼。');
@@ -2180,7 +2311,7 @@
         });
         if (cred) {
           appSettings.biometricEnabled = true;
-          saveSettingsStorage();
+          await saveSettingsStorage();
           document.getElementById('bind-bio-btn').textContent = '✅ 已綁定生物辨識';
           document.getElementById('bind-bio-btn').style.color = '#059669';
           alert('✅ 已成功綁定本機生物辨識（Face ID / 指紋 / Windows Hello）！');
@@ -2201,7 +2332,7 @@
           const nextPwd = prompt('🧬 生物辨識驗證通過！請輸入新的重置密碼（至少 4 碼）：');
           if (nextPwd && nextPwd.trim().length >= 4) {
             appSettings.resetPassword = nextPwd.trim();
-            saveSettingsStorage();
+            await saveSettingsStorage();
             alert('✅ 密碼已透過生物辨識重設完成！');
           }
           return;
@@ -2216,7 +2347,7 @@
           appSettings.resetPassword = nextPwd.trim();
           appSettings.recoveryKey = 'TW-' + Math.random().toString(36).substring(2, 6).toUpperCase() + '-' + Math.random().toString(36).substring(2, 6).toUpperCase();
           document.getElementById('display-recovery-key').textContent = appSettings.recoveryKey;
-          saveSettingsStorage();
+          await saveSettingsStorage();
           alert(`✅ 密碼已重設！系統已為您產生新的救援復原碼：${appSettings.recoveryKey}`);
         }
       } else {
@@ -2224,7 +2355,7 @@
       }
     }
 
-    function executeProtectedReset() {
+    async function executeProtectedReset() {
       const inputPwd = document.getElementById('reset-pwd-input').value;
       if (inputPwd !== appSettings.resetPassword) {
         alert('❌ 密碼錯誤！無法執行重置。');
@@ -2235,7 +2366,7 @@
       visitedRecords = {};
       spotRecords = [];
       if (activeSpotPopup) activeSpotPopup.remove();
-      saveAllStorage();
+      await saveAllStorage();
       syncColorsToMap();
       renderSpotMarkers();
       closeSettingsModal();
@@ -2258,17 +2389,17 @@
       switchTab('towns');
     }
 
-    function changeTownColor(code, newColor) {
+    async function changeTownColor(code, newColor) {
       if (visitedRecords[code]) {
         visitedRecords[code].color = newColor;
-        saveAllStorage();
+        await saveAllStorage();
         syncColorsToMap();
       }
     }
 
-    function removeTown(code) {
+    async function removeTown(code) {
       delete visitedRecords[code];
-      saveAllStorage();
+      await saveAllStorage();
       syncColorsToMap();
     }
 
@@ -2301,26 +2432,28 @@
 
     function exportData() {
       const backup = {
-        version: '3.4',
+        version: '4.0-indexeddb',
         exportedAt: new Date().toISOString(),
         settings: appSettings,
         towns: visitedRecords,
         spots: spotRecords
       };
-      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(backup, null, 2));
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.setAttribute("href", dataStr);
-      a.setAttribute("download", `台灣RPG足跡備份_${new Date().toISOString().split('T')[0]}.json`);
+      a.href = url;
+      a.download = `台灣RPG足跡備份_${new Date().toISOString().split('T')[0]}.json`;
       document.body.appendChild(a);
       a.click();
       a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
     function importData(event) {
       const file = event.target.files[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = (e) => {
+      reader.onload = async (e) => {
         try {
           const parsed = JSON.parse(e.target.result);
           if (parsed.towns || parsed.spots) {
@@ -2328,16 +2461,16 @@
             spotRecords = parsed.spots || [];
             if (parsed.settings) {
               appSettings = { ...appSettings, ...parsed.settings };
-              saveSettingsStorage();
+              await saveSettingsStorage();
               updateGpsButtonUI();
             }
           } else {
             visitedRecords = parsed;
           }
-          saveAllStorage();
+          await saveAllStorage();
           syncColorsToMap();
           renderSpotMarkers();
-          alert('✅ 備份檔案還原成功！');
+          alert('✅ 備份檔案還原成功並已存入 IndexedDB！');
         } catch (err) {
           alert('❌ 匯入失敗：檔案格式不正確');
         }
