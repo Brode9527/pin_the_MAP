@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>臺灣旅遊足跡地圖 - 縣市制霸與 3D 回顧完整版</title>
+  <title>臺灣旅遊足跡地圖 - 友善無障礙完整版</title>
   <link rel="manifest" href="./manifest.json" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -25,7 +25,8 @@
       --success: #059669;
       --danger: #dc2626;
       --text-main: #111827;
-      --text-sub: #6b7280;
+      --text-sub: #4b5563;
+      --ui-scale: 1;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Microsoft JhengHei", sans-serif; }
     body, html { position: fixed; inset: 0; width: 100vw; height: 100dvh; overflow: hidden; background: #0f172a; touch-action: pan-x pan-y; }
@@ -37,182 +38,236 @@
       z-index: 80; pointer-events: none; display: none;
     }
 
+    /* 畫面頂部中央恆定「目前所在位置」大字看板（不隨縮放跑出視窗外） */
+    .center-location-hud {
+      position: fixed;
+      top: max(14px, env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 12;
+      background: rgba(15, 23, 42, 0.92);
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      color: #ffffff;
+      padding: calc(7px * var(--ui-scale)) calc(16px * var(--ui-scale));
+      border-radius: 999px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+      max-width: 92vw;
+      white-space: nowrap;
+    }
+    .center-loc-name {
+      font-size: calc(16px * var(--ui-scale));
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      color: #fde047;
+    }
+    .center-loc-badge {
+      font-size: calc(12px * var(--ui-scale));
+      padding: 2px 8px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.16);
+      color: #e2e8f0;
+      font-weight: 700;
+    }
+    .center-loc-badge.unlocked {
+      background: #059669;
+      color: #ffffff;
+    }
+
+    /* 畫面正中央微幅準星（輔助長輩對準鄉鎮） */
+    .map-crosshair {
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 14px; height: 14px; z-index: 8; pointer-events: none; opacity: 0.45;
+    }
+    .map-crosshair::before, .map-crosshair::after {
+      content: ""; position: absolute; background: #ffffff; box-shadow: 0 0 3px #000;
+    }
+    .map-crosshair::before { top: 6px; left: 0; width: 14px; height: 2px; }
+    .map-crosshair::after { top: 0; left: 6px; width: 2px; height: 14px; }
+
     /* 縣市完封慶祝橫幅 */
     .county-celebrate-banner {
       position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0.5);
       z-index: 85; background: linear-gradient(135deg, #1e1b4b, #312e81);
-      color: #fef08a; border: 3px solid #f59e0b; padding: 20px 28px;
+      color: #fef08a; border: 3px solid #f59e0b; padding: 22px 28px;
       border-radius: 20px; box-shadow: 0 20px 50px rgba(0,0,0,0.65);
       text-align: center; opacity: 0; pointer-events: none;
       transition: all 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
       max-width: 90vw;
     }
     .county-celebrate-banner.show { transform: translate(-50%, -50%) scale(1); opacity: 1; }
-    .county-celebrate-banner h2 { font-size: 22px; color: #fde047; margin-bottom: 6px; text-shadow: 0 2px 8px rgba(245,158,11,0.5); }
-    .county-celebrate-banner p { font-size: 13px; color: #e0e7ff; }
+    .county-celebrate-banner h2 { font-size: calc(22px * var(--ui-scale)); color: #fde047; margin-bottom: 6px; }
+    .county-celebrate-banner p { font-size: calc(14px * var(--ui-scale)); color: #e0e7ff; }
 
     /* 一般通知橫幅 */
     .rpg-toast {
-      position: fixed; top: max(20px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%) translateY(-140px); z-index: 60;
+      position: fixed; bottom: max(68px, calc(env(safe-area-inset-bottom) + 56px)); left: 50%;
+      transform: translateX(-50%) translateY(120px); z-index: 60;
       background: linear-gradient(135deg, #1e293b, #0f172a); color: #f8fafc; border: 2px solid #f59e0b;
-      padding: 11px 20px; border-radius: 30px; box-shadow: 0 10px 25px rgba(0,0,0,0.4);
-      font-size: 13.5px; font-weight: bold; transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
-      pointer-events: none; max-width: 92vw; text-align: center;
+      padding: 11px 20px; border-radius: 30px; box-shadow: 0 10px 25px rgba(0,0,0,0.45);
+      font-size: calc(14px * var(--ui-scale)); font-weight: bold;
+      transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+      pointer-events: none; max-width: 92vw; text-align: center; opacity: 0;
     }
-    .rpg-toast.show { transform: translateX(-50%) translateY(0); }
+    .rpg-toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
 
     /* 收合按鈕與主控面板 */
     .expand-panel-btn {
-      position: absolute; top: max(16px, env(safe-area-inset-top)); left: 16px; z-index: 15; background: var(--bg-glass);
-      border: 1px solid var(--border-mid); padding: 10px 14px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.2);
-      font-size: 13px; font-weight: bold; color: #1f2937; cursor: pointer; display: none; align-items: center; gap: 6px;
+      position: absolute; top: max(64px, calc(env(safe-area-inset-top) + 52px)); left: 14px; z-index: 15;
+      background: var(--bg-glass); border: 1.5px solid var(--border-mid);
+      padding: calc(10px * var(--ui-scale)) calc(14px * var(--ui-scale)); border-radius: 12px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.25); font-size: calc(14px * var(--ui-scale));
+      font-weight: bold; color: #1f2937; cursor: pointer; display: none; align-items: center; gap: 6px;
     }
     .panel {
-      position: absolute; top: max(16px, env(safe-area-inset-top)); left: 16px; z-index: 10; width: 334px; max-width: calc(100vw - 32px);
-      background: var(--bg-glass); padding: 14px; border-radius: 12px;
-      box-shadow: 0 4px 18px rgba(0,0,0,0.22); transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s;
+      position: absolute; top: max(64px, calc(env(safe-area-inset-top) + 52px)); left: 14px; z-index: 10;
+      width: calc(340px * var(--ui-scale)); max-width: calc(100vw - 28px);
+      background: var(--bg-glass); padding: 14px; border-radius: 14px;
+      box-shadow: 0 6px 22px rgba(0,0,0,0.25); transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s;
+      max-height: calc(100dvh - 85px); overflow-y: auto;
     }
     .panel.collapsed { transform: translateX(calc(-100% - 30px)); opacity: 0; pointer-events: none; }
-    .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-    .panel h1 { font-size: 16.5px; color: #1f2937; }
-    .icon-btn { background: #f3f4f6; border: none; border-radius: 6px; padding: 4px 8px; font-size: 13px; cursor: pointer; color: #374151; font-weight: bold; }
+    .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .panel h1 { font-size: calc(17px * var(--ui-scale)); color: #1f2937; }
+    .icon-btn { background: #f3f4f6; border: none; border-radius: 8px; padding: 6px 10px; font-size: calc(14px * var(--ui-scale)); cursor: pointer; color: #374151; font-weight: bold; }
     .icon-btn:hover { background: var(--border-light); }
 
     /* 地點搜尋 */
     .geo-search-box { position: relative; margin-bottom: 8px; }
     .geo-search-input-wrap { position: relative; display: flex; align-items: center; }
-    .geo-search-input { width: 100%; padding: 7px 62px 7px 10px; border: 1px solid var(--border-mid); border-radius: 8px; font-size: 12px; outline: none; }
+    .geo-search-input { width: 100%; padding: 8px 66px 8px 10px; border: 1.5px solid var(--border-mid); border-radius: 8px; font-size: calc(13px * var(--ui-scale)); outline: none; }
     .geo-search-input:focus { border-color: var(--primary); }
-    .geo-clear-btn { position: absolute; right: 38px; background: none; border: none; color: #9ca3af; font-size: 13px; cursor: pointer; display: none; padding: 2px 4px; }
-    .geo-go-btn { position: absolute; right: 4px; background: var(--primary); color: #fff; border: none; border-radius: 5px; padding: 4px 7px; font-size: 11px; cursor: pointer; }
+    .geo-clear-btn { position: absolute; right: 44px; background: none; border: none; color: #9ca3af; font-size: 14px; cursor: pointer; display: none; padding: 2px 4px; }
+    .geo-go-btn { position: absolute; right: 4px; background: var(--primary); color: #fff; border: none; border-radius: 6px; padding: 5px 8px; font-size: calc(12px * var(--ui-scale)); cursor: pointer; font-weight: bold; }
     .geo-results {
       position: absolute; top: 100%; left: 0; right: 0; z-index: 25; background: #fff; border: 1px solid var(--border-mid);
-      border-radius: 8px; margin-top: 4px; max-height: 180px; overflow-y: auto; box-shadow: 0 6px 16px rgba(0,0,0,0.12); display: none;
+      border-radius: 8px; margin-top: 4px; max-height: 190px; overflow-y: auto; box-shadow: 0 6px 16px rgba(0,0,0,0.14); display: none;
     }
-    .geo-result-item { padding: 8px 10px; font-size: 12px; border-bottom: 1px solid #f3f4f6; cursor: pointer; color: #1f2937; }
+    .geo-result-item { padding: 9px 10px; font-size: calc(13px * var(--ui-scale)); border-bottom: 1px solid #f3f4f6; cursor: pointer; color: #1f2937; }
     .geo-result-item:hover { background: #eff6ff; color: #1d4ed8; }
-    .geo-result-sub { font-size: 10px; color: var(--text-sub); display: block; margin-top: 2px; }
+    .geo-result-sub { font-size: calc(11px * var(--ui-scale)); color: var(--text-sub); display: block; margin-top: 2px; }
 
     /* 狀態與進度 */
-    .status-msg { font-size: 11px; color: var(--success); margin-bottom: 6px; font-weight: bold; min-height: 15px; }
+    .status-msg { font-size: calc(12px * var(--ui-scale)); color: var(--success); margin-bottom: 6px; font-weight: bold; min-height: 16px; }
     .status-msg.error { color: var(--danger); }
-    .stats { font-size: 12.5px; color: #4b5563; margin-bottom: 5px; display: flex; justify-content: space-between; }
-    .stats strong { color: var(--danger); font-size: 14.5px; }
-    .progress-bar { width: 100%; height: 6px; background: var(--border-light); border-radius: 4px; overflow: hidden; margin-bottom: 9px; }
+    .stats { font-size: calc(13.5px * var(--ui-scale)); color: #374151; margin-bottom: 5px; display: flex; justify-content: space-between; font-weight: 600; }
+    .stats strong { color: var(--danger); font-size: calc(15.5px * var(--ui-scale)); }
+    .progress-bar { width: 100%; height: 7px; background: var(--border-light); border-radius: 4px; overflow: hidden; margin-bottom: 10px; }
     .progress-fill { height: 100%; background: linear-gradient(90deg, #10b981, #f59e0b); width: 0%; transition: width 0.3s ease; }
 
     /* 按鈕群 */
-    .primary-btns, .actions { display: flex; gap: 5px; }
+    .primary-btns, .actions { display: flex; gap: 6px; }
     .primary-btns { margin-bottom: 8px; }
-    .gps-btn, .photo-checkin-btn, .drawer-toggle-btn { padding: 8px 4px; border-radius: 8px; font-size: 11.5px; font-weight: bold; cursor: pointer; border: none; }
+    .gps-btn, .photo-checkin-btn, .drawer-toggle-btn { padding: 9px 6px; border-radius: 8px; font-size: calc(12.5px * var(--ui-scale)); font-weight: bold; cursor: pointer; border: none; }
     .gps-btn { flex: 1.15; background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; }
     .gps-btn.instant { background: linear-gradient(135deg, #f59e0b, #d97706); box-shadow: 0 2px 8px rgba(245,158,11,0.35); }
     .photo-checkin-btn { flex: 1.15; background: linear-gradient(135deg, #059669, #047857); color: #fff; }
-    .drawer-toggle-btn { flex: 0.9; background: #fff; color: #1f2937; border: 1px solid var(--border-mid); }
-    .btn { flex: 1; padding: 6px 4px; border: none; border-radius: 6px; font-size: 11px; cursor: pointer; background: #f3f4f6; color: #374151; font-weight: 600; }
+    .drawer-toggle-btn { flex: 0.95; background: #fff; color: #1f2937; border: 1.5px solid var(--border-mid); }
+    .btn { flex: 1; padding: 7px 4px; border: none; border-radius: 6px; font-size: calc(12px * var(--ui-scale)); cursor: pointer; background: #f3f4f6; color: #374151; font-weight: 600; }
     .btn:hover, .drawer-toggle-btn:hover { background: var(--border-light); }
 
     /* 軌跡與時光回顧控制列 */
     .route-bar {
       display: flex; align-items: center; gap: 5px; background: #eff6ff; border: 1px solid #bfdbfe;
-      padding: 5px 7px; border-radius: 8px; margin-bottom: 8px; font-size: 11px; color: #1e40af;
+      padding: 6px 8px; border-radius: 8px; margin-bottom: 8px; font-size: calc(12px * var(--ui-scale)); color: #1e40af;
     }
-    .route-bar label { display: flex; align-items: center; gap: 4px; font-weight: bold; cursor: pointer; flex: 1; white-space: nowrap; }
-    .route-bar select { padding: 2px 4px; border: 1px solid #93c5fd; border-radius: 5px; font-size: 11px; background: #fff; color: #1e3a8a; outline: none; max-width: 82px; }
+    .route-bar label { display: flex; align-items: center; gap: 5px; font-weight: bold; cursor: pointer; flex: 1; white-space: nowrap; }
+    .route-bar select { padding: 3px 5px; border: 1px solid #93c5fd; border-radius: 5px; font-size: calc(11.5px * var(--ui-scale)); background: #fff; color: #1e3a8a; outline: none; max-width: 90px; }
     .replay-launch-btn {
       background: linear-gradient(135deg, #7c3aed, #5b21b6); color: #fff; border: none; border-radius: 6px;
-      padding: 4px 8px; font-size: 11px; font-weight: bold; cursor: pointer; white-space: nowrap;
-      box-shadow: 0 2px 6px rgba(124, 58, 237, 0.3);
+      padding: 5px 9px; font-size: calc(11.5px * var(--ui-scale)); font-weight: bold; cursor: pointer; white-space: nowrap;
     }
-    .replay-launch-btn:hover { filter: brightness(1.08); }
 
     /* 模式與色盤 */
     .mode-switch { display: flex; background: #f3f4f6; padding: 3px; border-radius: 8px; margin-bottom: 8px; }
-    .mode-btn { flex: 1; padding: 5px 4px; border: none; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer; background: transparent; color: var(--text-sub); }
+    .mode-btn { flex: 1; padding: 6px 4px; border: none; border-radius: 6px; font-size: calc(12px * var(--ui-scale)); font-weight: 700; cursor: pointer; background: transparent; color: var(--text-sub); }
     .mode-btn.active { background: #fff; color: var(--text-main); box-shadow: 0 1px 4px rgba(0,0,0,0.1); }
-    .color-label { font-size: 11px; color: var(--text-sub); margin-bottom: 5px; display: block; line-height: 1.4; }
+    .color-label { font-size: calc(12px * var(--ui-scale)); color: var(--text-sub); margin-bottom: 5px; display: block; line-height: 1.4; }
     .color-palette { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
-    .color-btn { width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; transition: transform 0.15s; }
+    .color-btn { width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; transition: transform 0.15s; }
     .color-btn.active { border-color: var(--text-main); transform: scale(1.15); }
-    input[type="color"] { width: 26px; height: 26px; border: none; background: none; cursor: pointer; }
+    input[type="color"] { width: 28px; height: 28px; border: none; background: none; cursor: pointer; }
     .gradient-legend {
       display: flex; align-items: center; justify-content: space-between; background: #f8fafc;
-      border: 1px solid #e2e8f0; border-radius: 6px; padding: 4px 8px; margin-bottom: 9px; font-size: 10px; color: #64748b;
+      border: 1px solid #e2e8f0; border-radius: 6px; padding: 5px 8px; margin-bottom: 9px; font-size: calc(11px * var(--ui-scale)); color: #475569;
     }
     .legend-steps { display: flex; gap: 3px; }
     .legend-box { width: 14px; height: 10px; border-radius: 2px; border: 1px solid rgba(0,0,0,0.1); }
 
     /* 右側抽屜 */
     .drawer {
-      position: absolute; top: max(16px, env(safe-area-inset-top)); right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); z-index: 30;
-      width: 380px; max-width: calc(100vw - 32px); background: rgba(255,255,255,0.99);
-      border-radius: 14px; box-shadow: 0 8px 30px rgba(0,0,0,0.22); display: flex; flex-direction: column; overflow: hidden;
+      position: absolute; top: max(64px, calc(env(safe-area-inset-top) + 52px)); right: 14px; bottom: max(14px, env(safe-area-inset-bottom)); z-index: 30;
+      width: calc(390px * var(--ui-scale)); max-width: calc(100vw - 28px); background: rgba(255,255,255,0.99);
+      border-radius: 14px; box-shadow: 0 8px 30px rgba(0,0,0,0.25); display: flex; flex-direction: column; overflow: hidden;
       transform: translateX(calc(100% + 40px)); visibility: hidden; transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.3s;
     }
     .drawer.open { transform: translateX(0); visibility: visible; }
     .drawer-header { padding: 13px 16px; border-bottom: 1px solid var(--border-light); display: flex; justify-content: space-between; align-items: center; }
-    .drawer-header h2 { font-size: 15.5px; color: var(--text-main); }
-    .close-drawer { background: none; border: none; font-size: 20px; color: var(--text-sub); cursor: pointer; padding: 0 4px; }
+    .drawer-header h2 { font-size: calc(16.5px * var(--ui-scale)); color: var(--text-main); }
+    .close-drawer { background: none; border: none; font-size: 22px; color: var(--text-sub); cursor: pointer; padding: 0 6px; }
     .drawer-tabs { display: flex; border-bottom: 1px solid var(--border-light); background: #f9fafb; }
-    .tab-btn { flex: 1; padding: 9px 4px; border: none; background: none; font-size: 12px; font-weight: 600; color: var(--text-sub); cursor: pointer; border-bottom: 2px solid transparent; }
+    .tab-btn { flex: 1; padding: 10px 4px; border: none; background: none; font-size: calc(13px * var(--ui-scale)); font-weight: 700; color: var(--text-sub); cursor: pointer; border-bottom: 2px solid transparent; }
     .tab-btn.active { color: var(--primary); border-bottom-color: var(--primary); background: #fff; }
     .drawer-filter { padding: 9px 14px; border-bottom: 1px solid #f3f4f6; display: flex; gap: 6px; flex-wrap: wrap; }
     .search-input-wrapper { position: relative; flex: 1; min-width: 140px; display: flex; align-items: center; }
-    .search-input-wrapper input { width: 100%; padding: 6px 26px 6px 8px; border: 1px solid var(--border-mid); border-radius: 6px; font-size: 12px; outline: none; }
+    .search-input-wrapper input { width: 100%; padding: 7px 26px 7px 8px; border: 1px solid var(--border-mid); border-radius: 6px; font-size: calc(13px * var(--ui-scale)); outline: none; }
     .clear-search-btn {
-      position: absolute; right: 6px; background: var(--border-light); border: none; border-radius: 50%; width: 16px; height: 16px;
-      font-size: 10px; color: #4b5563; cursor: pointer; display: none; font-weight: bold;
+      position: absolute; right: 6px; background: var(--border-light); border: none; border-radius: 50%; width: 18px; height: 18px;
+      font-size: 11px; color: #4b5563; cursor: pointer; display: none; font-weight: bold;
     }
-    .drawer-filter select { padding: 6px; border: 1px solid var(--border-mid); border-radius: 6px; font-size: 12px; max-width: 105px; outline: none; }
+    .drawer-filter select { padding: 7px; border: 1px solid var(--border-mid); border-radius: 6px; font-size: calc(12.5px * var(--ui-scale)); max-width: 115px; outline: none; }
     .drawer-body { flex: 1; overflow-y: auto; padding: 12px 14px; }
 
     /* 卡片與多張照片網格 */
-    .record-card { background: #f9fafb; border: 1px solid var(--border-light); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+    .record-card { background: #f9fafb; border: 1px solid var(--border-light); border-radius: 10px; padding: 11px 12px; margin-bottom: 9px; }
     .record-card:hover { border-color: #93c5fd; }
     .card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; gap: 6px; }
-    .card-title { font-size: 14px; font-weight: bold; color: var(--text-main); cursor: pointer; display: flex; align-items: center; gap: 6px; }
+    .card-title { font-size: calc(15px * var(--ui-scale)); font-weight: bold; color: var(--text-main); cursor: pointer; display: flex; align-items: center; gap: 6px; }
     .card-title:hover { color: var(--primary); text-decoration: underline; }
-    .lv-badge { background: #fef3c7; color: #b45309; border: 1px solid #fcd34d; font-size: 10px; padding: 1px 6px; border-radius: 10px; font-weight: 800; white-space: nowrap; }
-    .color-dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
-    .card-meta { font-size: 11px; color: var(--text-sub); margin-bottom: 4px; }
-    .card-note { font-size: 12px; color: #374151; background: #fff; padding: 6px 8px; border-radius: 6px; border: 1px solid #f3f4f6; margin-top: 4px; white-space: pre-wrap; }
+    .lv-badge { background: #fef3c7; color: #b45309; border: 1px solid #fcd34d; font-size: calc(11px * var(--ui-scale)); padding: 1px 6px; border-radius: 10px; font-weight: 800; white-space: nowrap; }
+    .color-dot { width: 13px; height: 13px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+    .card-meta { font-size: calc(12px * var(--ui-scale)); color: var(--text-sub); margin-bottom: 4px; }
+    .card-note { font-size: calc(13px * var(--ui-scale)); color: #374151; background: #fff; padding: 7px 9px; border-radius: 6px; border: 1px solid #f3f4f6; margin-top: 4px; white-space: pre-wrap; }
     .photo-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(85px, 1fr)); gap: 6px; margin-top: 6px; }
     .photo-gallery.single { grid-template-columns: 1fr; }
     .card-photo { width: 100%; height: 95px; object-fit: cover; border-radius: 6px; cursor: pointer; border: 1px solid var(--border-light); background: #e2e8f0; }
-    .photo-gallery.single .card-photo { height: 150px; }
+    .photo-gallery.single .card-photo { height: 155px; }
     .card-actions { display: flex; gap: 6px; margin-top: 8px; justify-content: flex-end; align-items: center; flex-wrap: wrap; }
-    .mini-btn { padding: 4px 8px; border: 1px solid var(--border-mid); background: #fff; border-radius: 4px; font-size: 11px; cursor: pointer; color: #374151; font-weight: 600; }
+    .mini-btn { padding: 5px 9px; border: 1px solid var(--border-mid); background: #fff; border-radius: 5px; font-size: calc(12px * var(--ui-scale)); cursor: pointer; color: #374151; font-weight: 600; }
     .mini-btn:hover { background: #f3f4f6; }
     .mini-btn.del { color: var(--danger); border-color: #fecaca; }
 
     /* 縣市列表 */
-    .county-row { margin-bottom: 10px; cursor: pointer; padding: 6px 8px; border-radius: 6px; }
+    .county-row { margin-bottom: 10px; cursor: pointer; padding: 7px 8px; border-radius: 6px; }
     .county-row:hover { background: #f3f4f6; }
-    .county-header { display: flex; justify-content: space-between; align-items: center; font-size: 13px; margin-bottom: 4px; font-weight: 600; color: #374151; }
-    .county-badge { font-size: 10px; background: #d1fae5; color: #065f46; padding: 1px 6px; border-radius: 10px; margin-left: 6px; }
-    .county-bar { width: 100%; height: 6px; background: var(--border-light); border-radius: 3px; overflow: hidden; }
+    .county-header { display: flex; justify-content: space-between; align-items: center; font-size: calc(14px * var(--ui-scale)); margin-bottom: 4px; font-weight: 700; color: #374151; }
+    .county-badge { font-size: calc(11px * var(--ui-scale)); background: #d1fae5; color: #065f46; padding: 1px 6px; border-radius: 10px; margin-left: 6px; }
+    .county-bar { width: 100%; height: 7px; background: var(--border-light); border-radius: 3px; overflow: hidden; }
     .county-fill { height: 100%; background: #3b82f6; border-radius: 3px; }
 
     /* 彈窗與表單 */
-    .tooltip { position: absolute; pointer-events: none; z-index: 20; background: rgba(17,24,39,0.92); color: #fff; padding: 6px 10px; border-radius: 6px; font-size: 12px; display: none; white-space: nowrap; }
+    .tooltip { position: absolute; pointer-events: none; z-index: 20; background: rgba(17,24,39,0.92); color: #fff; padding: 6px 10px; border-radius: 6px; font-size: calc(13px * var(--ui-scale)); display: none; white-space: nowrap; }
     .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 50; display: none; align-items: center; justify-content: center; padding: 16px; }
-    .modal { background: #fff; border-radius: 14px; width: 100%; max-width: 425px; padding: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.25); max-height: 88dvh; overflow-y: auto; }
-    .modal h2 { font-size: 17px; color: var(--text-main); margin-bottom: 4px; }
-    .modal .sub-info { font-size: 12px; color: var(--primary); font-weight: 600; margin-bottom: 12px; }
+    .modal { background: #fff; border-radius: 14px; width: 100%; max-width: 440px; padding: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.25); max-height: 88dvh; overflow-y: auto; }
+    .modal h2 { font-size: calc(18px * var(--ui-scale)); color: var(--text-main); margin-bottom: 4px; }
+    .modal .sub-info { font-size: calc(13px * var(--ui-scale)); color: var(--primary); font-weight: 600; margin-bottom: 12px; }
     .nearby-box { background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 8px; padding: 10px; margin-bottom: 12px; }
-    .nearby-title { font-size: 11px; color: #0369a1; font-weight: bold; margin-bottom: 6px; display: flex; justify-content: space-between; }
+    .nearby-title { font-size: calc(12px * var(--ui-scale)); color: #0369a1; font-weight: bold; margin-bottom: 6px; display: flex; justify-content: space-between; }
     .nearby-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 110px; overflow-y: auto; }
-    .poi-chip { background: #fff; border: 1px solid #7dd3fc; color: #0c4a6e; padding: 4px 10px; border-radius: 16px; font-size: 12px; cursor: pointer; }
+    .poi-chip { background: #fff; border: 1px solid #7dd3fc; color: #0c4a6e; padding: 5px 10px; border-radius: 16px; font-size: calc(12.5px * var(--ui-scale)); cursor: pointer; }
     .poi-chip:hover { background: #0284c7; color: #fff; }
     .poi-chip.selected { background: var(--primary); color: #fff; font-weight: bold; }
-    .exif-banner { background: #ecfdf5; border: 1px solid #6ee7b7; color: #065f46; padding: 8px 10px; border-radius: 8px; font-size: 11.5px; margin-bottom: 10px; display: none; justify-content: space-between; align-items: center; gap: 6px; }
+    .exif-banner { background: #ecfdf5; border: 1px solid #6ee7b7; color: #065f46; padding: 8px 10px; border-radius: 8px; font-size: calc(12px * var(--ui-scale)); margin-bottom: 10px; display: none; justify-content: space-between; align-items: center; gap: 6px; }
     .form-group { margin-bottom: 12px; }
-    .form-group label { display: block; font-size: 12px; color: #4b5563; margin-bottom: 4px; font-weight: 600; }
-    .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--border-mid); border-radius: 8px; font-size: 13px; outline: none; }
+    .form-group label { display: block; font-size: calc(13px * var(--ui-scale)); color: #374151; margin-bottom: 4px; font-weight: 700; }
+    .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 9px 10px; border: 1px solid var(--border-mid); border-radius: 8px; font-size: calc(14px * var(--ui-scale)); outline: none; }
     .form-group input:focus, .form-group textarea:focus { border-color: var(--primary); }
-    .checkbox-row { display: flex; align-items: center; gap: 8px; background: #eff6ff; border: 1px solid #bfdbfe; padding: 10px; border-radius: 8px; margin-bottom: 10px; cursor: pointer; }
-    .checkbox-row input { width: 16px; height: 16px; }
-    .checkbox-row span { font-size: 12px; font-weight: bold; color: #1e40af; }
+    .checkbox-row { display: flex; align-items: center; gap: 8px; background: #eff6ff; border: 1px solid #bfdbfe; padding: 10px; border-radius: 8px; margin-bottom: 8px; cursor: pointer; }
+    .checkbox-row input { width: 18px; height: 18px; flex-shrink: 0; }
+    .checkbox-row span { font-size: calc(12.5px * var(--ui-scale)); font-weight: bold; color: #1e40af; }
 
     /* 多張照片預覽網格 */
     .modal-photo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
@@ -233,22 +288,22 @@
     }
 
     .setting-section { border-top: 1px solid var(--border-light); padding-top: 12px; margin-top: 12px; }
-    .setting-section h3 { font-size: 13px; color: #1f2937; margin-bottom: 8px; }
-    .storage-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 9px 11px; font-size: 11.5px; color: #334155; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+    .setting-section h3 { font-size: calc(14px * var(--ui-scale)); color: #1f2937; margin-bottom: 8px; }
+    .storage-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 9px 11px; font-size: calc(12px * var(--ui-scale)); color: #334155; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
     .danger-zone { background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 12px; margin-top: 14px; }
-    .danger-zone h3 { color: #b91c1c; font-size: 13px; margin-bottom: 6px; }
+    .danger-zone h3 { color: #b91c1c; font-size: calc(14px * var(--ui-scale)); margin-bottom: 6px; }
     .modal-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
-    .modal-btns button { padding: 8px 16px; border-radius: 8px; border: none; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .modal-btns button { padding: 9px 16px; border-radius: 8px; border: none; font-size: calc(14px * var(--ui-scale)); font-weight: 600; cursor: pointer; }
     .btn-cancel { background: #f3f4f6; color: #4b5563; }
     .btn-save { background: var(--primary); color: #fff; }
-    .btn-danger-solid { background: var(--danger); color: #fff; padding: 6px 12px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 12px; }
+    .btn-danger-solid { background: var(--danger); color: #fff; padding: 7px 12px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: calc(13px * var(--ui-scale)); }
 
     /* 輔助提示與燈箱 */
     .gps-pulse { width: 16px; height: 16px; background: var(--primary); border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 6px rgba(37,99,235,0.35); }
-    .zoom-hint { position: absolute; bottom: max(24px, env(safe-area-inset-bottom)); left: 16px; z-index: 10; background: rgba(17,24,39,0.8); color: #fff; padding: 6px 12px; border-radius: 20px; font-size: 12px; pointer-events: none; }
-    .empty-state { text-align: center; color: #9ca3af; font-size: 13px; padding: 32px 12px; }
+    .zoom-hint { position: absolute; bottom: max(20px, env(safe-area-inset-bottom)); left: 14px; z-index: 10; background: rgba(17,24,39,0.85); color: #fff; padding: 6px 12px; border-radius: 20px; font-size: calc(12.5px * var(--ui-scale)); pointer-events: none; }
+    .empty-state { text-align: center; color: #9ca3af; font-size: calc(14px * var(--ui-scale)); padding: 32px 12px; }
     .batch-summary-list { max-height: 240px; overflow-y: auto; border: 1px solid var(--border-light); border-radius: 8px; padding: 8px; background: #f8fafc; margin-top: 8px; }
-    .batch-item { font-size: 12px; padding: 6px 8px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .batch-item { font-size: calc(12.5px * var(--ui-scale)); padding: 6px 8px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
     .batch-item:last-child { border-bottom: none; }
 
     .lightbox-nav { position: fixed; bottom: max(28px, env(safe-area-inset-bottom)); display: flex; gap: 14px; align-items: center; background: rgba(15,23,42,0.85); color: #fff; padding: 8px 16px; border-radius: 24px; font-size: 13px; }
@@ -263,7 +318,7 @@
     .preset-chip:hover { background: #ede9fe; border-color: #8b5cf6; color: #5b21b6; }
 
     .replay-hud {
-      position: fixed; top: max(16px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 40;
+      position: fixed; top: max(64px, calc(env(safe-area-inset-top) + 52px)); left: 50%; transform: translateX(-50%); z-index: 40;
       background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(245, 158, 11, 0.5); border-radius: 16px;
       padding: 11px 18px; color: #f8fafc; box-shadow: 0 12px 32px rgba(0,0,0,0.55);
       display: none; align-items: center; gap: 14px; min-width: 300px; max-width: 94vw;
@@ -347,10 +402,10 @@
 
     @media screen and (max-width: 768px) {
       input[type="text"], input[type="number"], input[type="password"], input[type="date"], select, textarea { font-size: 16px !important; }
-      .panel, .drawer { width: calc(100vw - 24px); max-width: none; top: max(12px, env(safe-area-inset-top)); }
+      .panel, .drawer { width: calc(100vw - 24px); max-width: none; }
       .panel { left: 12px; padding: 12px; }
-      .expand-panel-btn { left: 12px; top: max(12px, env(safe-area-inset-top)); }
-      .drawer { right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); }
+      .expand-panel-btn { left: 12px; }
+      .drawer { right: 12px; }
     }
   </style>
 </head>
@@ -361,6 +416,13 @@
     <h2 id="celebrate-title">🎉 恭喜你解鎖【縣市】！</h2>
     <p id="celebrate-sub">已達成該縣市 100% 全鄉鎮制霸，專屬榮耀大圖釘已降落！</p>
   </div>
+
+  <!-- 畫面頂部中央恆定「目前所在位置」大字看板 -->
+  <div class="center-location-hud" id="center-location-hud">
+    <span class="center-loc-name" id="center-loc-name">臺灣全覽</span>
+    <span class="center-loc-badge" id="center-loc-badge">移動地圖檢視區域</span>
+  </div>
+  <div class="map-crosshair" id="map-crosshair"></div>
 
   <div id="map"></div>
   <div id="tooltip" class="tooltip"></div>
@@ -398,7 +460,7 @@
     <div class="panel-header">
       <h1>🇹🇼 臺灣旅遊足跡地圖</h1>
       <div style="display:flex; gap:4px;">
-        <button class="icon-btn" onclick="openSettingsModal()" title="系統與迷霧設置">⚙️</button>
+        <button class="icon-btn" onclick="openSettingsModal()" title="系統與字體大小設置">⚙️</button>
         <button class="icon-btn" onclick="toggleMainPanel(true)" title="收合面板至側邊">◀</button>
       </div>
     </div>
@@ -422,13 +484,13 @@
 
     <div class="primary-btns">
       <button class="gps-btn" id="main-gps-btn" onclick="locateCurrentPosition()">📍 定位打卡</button>
-      <button class="photo-checkin-btn" onclick="$('batch-photo-input').click()" title="選取相簿照片（支援 JPG / PNG / iPhone HEIC），自動讀取 GPS 與拍攝時間">📷 照片打卡</button>
+      <button class="photo-checkin-btn" id="btn-photo-checkin" onclick="$('batch-photo-input').click()" title="選取相簿照片（支援 JPG / PNG / iPhone HEIC），自動讀取 GPS 與拍攝時間">📷 照片打卡</button>
       <button class="drawer-toggle-btn" onclick="toggleDrawer(true)">📊 明細</button>
       <input type="file" id="batch-photo-input" accept="image/*,.heic,.HEIC" multiple style="display:none" onchange="handleBatchPhotoCheckin(event)" />
     </div>
 
-    <!-- 時間軸軌跡連線 + 時光回顧入口 -->
-    <div class="route-bar">
+    <!-- 時間軸軌跡連線 + 時光回顧入口（可於設置隱藏） -->
+    <div class="route-bar" id="panel-route-bar">
       <label>
         <input type="checkbox" id="toggle-route-lines" onchange="renderRouteLines()" />
         <span>🧭 軌跡連線</span>
@@ -604,27 +666,53 @@
   <!-- 系統設置彈窗 -->
   <div class="modal-overlay" id="settings-modal">
     <div class="modal">
-      <h2>⚙️ 系統與 RPG 迷霧設置</h2>
-      <div class="sub-info">自訂戰爭迷霧、縣市制霸大圖釘與安全保護</div>
+      <h2>⚙️ 系統與友善無障礙設置</h2>
+      <div class="sub-info">調整文字大小、介面功能模組、迷霧與制霸大圖釘</div>
 
       <div class="storage-box">
         <span>💾 本機相簿與足跡用量：</span>
         <strong id="storage-usage-text" style="color:#0f172a;">計算中...</strong>
       </div>
 
-      <label class="checkbox-row">
-        <input type="checkbox" id="setting-instant-checkin" onchange="applySettings()" />
-        <span>⚡ 啟用「一鍵定位快速打卡」模式（按下定位直接解鎖並標記當下景點，免填表單）</span>
-      </label>
+      <!-- 1. 長輩友善字體大小設定 -->
+      <div class="form-group">
+        <label>🔍 介面與地名字體大小（長輩 / 視覺友善調整）</label>
+        <select id="setting-font-scale" onchange="applySettings()">
+          <option value="1">標準字級 (100%)</option>
+          <option value="1.15">舒適大字 (115%)</option>
+          <option value="1.3">長輩特大字 (130%)</option>
+          <option value="1.45">超大高對比字 (145%)</option>
+        </select>
+      </div>
 
-      <label class="checkbox-row">
-        <input type="checkbox" id="setting-auto-collapse" onchange="applySettings()" />
-        <span>📱 手機版打卡 / 上色後自動收合主面板（最大化地圖探索視野）</span>
-      </label>
+      <!-- 2. 可自行勾選開關的介面模組 -->
+      <div class="setting-section">
+        <h3>🎛️ 介面功能模組顯示開關（可依習慣簡化畫面）</h3>
+        <label class="checkbox-row">
+          <input type="checkbox" id="setting-show-center-hud" onchange="applySettings()" />
+          <span>🧭 畫面上方中央恆定顯示「目前所在位置」大字看板</span>
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" id="setting-show-photo-btn" onchange="applySettings()" />
+          <span>📷 顯示「照片自動打卡」快捷按鈕</span>
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" id="setting-show-route-bar" onchange="applySettings()" />
+          <span>🎬 顯示「軌跡連線」與「3D 時光回顧」功能列</span>
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" id="setting-instant-checkin" onchange="applySettings()" />
+          <span>⚡ 啟用「一鍵定位快速打卡」模式（按下定位直接打卡，免填表單）</span>
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" id="setting-auto-collapse" onchange="applySettings()" />
+          <span>📱 手機版打卡 / 上色後自動收合主面板（最大化地圖視野）</span>
+        </label>
+      </div>
 
-      <!-- 縣市 100% 制霸大圖釘外觀自訂 -->
-      <div class="setting-section" style="border-top:none; padding-top:0; margin-top:0;">
-        <h3>🏆 縣市 100% 完封制霸「專屬大圖釘」外觀</h3>
+      <!-- 3. 縣市 100% 制霸大圖釘外觀自訂 -->
+      <div class="setting-section">
+        <h3>🏆 縣市 100% 完封制霸「專屬大圖釘」外觀（含縣市名稱銘牌）</h3>
         <div class="badge-picker-grid" id="badge-picker-grid">
           <button type="button" class="badge-opt-btn active" data-emoji="🏆" onclick="selectCountyBadgeEmoji('🏆')">🏆</button>
           <button type="button" class="badge-opt-btn" data-emoji="👑" onclick="selectCountyBadgeEmoji('👑')">👑</button>
@@ -640,8 +728,9 @@
         </div>
       </div>
 
+      <!-- 4. 戰爭迷霧與底圖設定 -->
       <div class="setting-section">
-        <h3>🌫️ 未探索城鎮「戰爭迷霧」設定</h3>
+        <h3>🌫️ 未探索城鎮「戰爭迷霧」與底圖設定</h3>
         <div style="display:flex; gap:8px; margin-bottom:10px;">
           <div class="form-group" style="flex:1; margin-bottom:0;">
             <label>迷霧型態</label>
@@ -649,7 +738,7 @@
               <option value="dense">濃霧遮蔽（完全蓋住未去過區域）</option>
               <option value="mist">半透明薄霧（隱約可見地形）</option>
               <option value="hatch">RPG 戰略斜線網格迷霧</option>
-              <option value="off">關閉迷霧（顯示原底圖）</option>
+              <option value="off">關閉迷霧（完全顯示原本彩色底圖）</option>
             </select>
           </div>
           <div class="form-group" style="width:90px; margin-bottom:0;">
@@ -657,11 +746,7 @@
             <input type="color" id="setting-fog-color" value="#1e293b" onchange="applySettings()" style="width:100%; height:35px;" />
           </div>
         </div>
-      </div>
-
-      <div class="setting-section">
-        <h3>🗺️ 地圖與圖釘顯示</h3>
-        <div class="form-group">
+        <div class="form-group" style="margin-top:8px;">
           <label>底圖圖磚風格</label>
           <select id="setting-basemap" onchange="applySettings()">
             <option value="EMAP">國土測繪中心 - 標準彩色電子地圖</option>
@@ -675,6 +760,7 @@
         </div>
       </div>
 
+      <!-- 5. 密碼變更與救援 -->
       <div class="setting-section">
         <h3>🔐 密碼變更與救援設定（預設密碼：0000）</h3>
         <div style="display:flex; flex-direction:column; gap:6px; margin-top:6px;">
@@ -742,7 +828,7 @@
         .finally(() => clearTimeout(timer));
     }
 
-    // --- IndexedDB 儲存引擎（使用永不失效的 Base64 DataURL 儲存照片，徹底解決 iOS Blob 破圖） ---
+    // --- IndexedDB 儲存引擎 ---
     const IDB = (() => {
       const DB_NAME = 'TaiwanFootprintDB', STORE = 'kv_store';
       let dbPromise = null;
@@ -793,12 +879,13 @@
     let appSettings = {
       basemap: 'EMAP', fogStyle: 'dense', fogColor: '#1e293b',
       instantCheckin: false, autoCollapseMobile: true, pinVisibleZoom: 10.5,
+      fontScale: 1, showCenterHud: true, showPhotoBtn: true, showRouteBar: true,
       resetPassword: '0000', recoveryKey: '',
       countyBadgeType: 'emoji', countyBadgeEmoji: '🏆', countyBadgeImage: ''
     };
     let visitedRecords = {}, spotRecords = [];
     let selectedColor = '#ef4444', currentMode = 'paint', activeTab = 'towns';
-    let globalGeoJson = null, townMetaMap = {}, countyTotals = {}, countyCenters = {}, countyStatsCache = [];
+    let globalGeoJson = null, countyOutlineGeoJson = null, townMetaMap = {}, countyTotals = {}, countyCenters = {}, countyStatsCache = [];
     let gpsMarker = null, searchMarker = null, activeSpotPopup = null;
     let pendingSpotData = null, editingSpotId = null, modalPhotoItems = [], detectedPhotoExif = null;
     let lastGeoResults = [], isMapReady = false, isProcessingPhotos = false;
@@ -850,7 +937,6 @@
         if (!appSettings.recoveryKey) { appSettings.recoveryKey = genRecoveryKey(); await saveSettings(); }
         if (savedTowns) visitedRecords = savedTowns;
 
-        // 將舊版可能損壞或易失效的 Blob 統一轉為穩定的 DataURL 字串
         if (Array.isArray(savedSpots)) {
           let upgraded = false;
           spotRecords = await Promise.all(savedSpots.map(async s => {
@@ -875,6 +961,7 @@
         if (!appSettings.recoveryKey) appSettings.recoveryKey = genRecoveryKey();
       }
 
+      applyAccessibilityAndModuleUI();
       updateGpsButtonUI();
       updateRouteYearOptions();
       if (isMapReady) {
@@ -882,10 +969,57 @@
           map.getSource('nlsc-emap').setTiles([`https://wmts.nlsc.gov.tw/wmts/${appSettings.basemap}/default/GoogleMapsCompatible/{z}/{y}/{x}`]);
         }
         $('hint-zoom-val').textContent = appSettings.pinVisibleZoom;
-        await registerCountyBadgeIcon();
         syncColorsToMap();
         renderSpotMarkers();
         renderRouteLines();
+      }
+    }
+
+    //  套用無障礙字級縮放與可選功能模組顯示狀態
+    function applyAccessibilityAndModuleUI() {
+      const scale = parseFloat(appSettings.fontScale) || 1;
+      document.documentElement.style.setProperty('--ui-scale', scale);
+
+      $('center-location-hud').style.display = appSettings.showCenterHud ? 'flex' : 'none';
+      $('map-crosshair').style.display = appSettings.showCenterHud ? 'block' : 'none';
+      $('btn-photo-checkin').style.display = appSettings.showPhotoBtn ? 'block' : 'none';
+      $('panel-route-bar').style.display = appSettings.showRouteBar ? 'flex' : 'none';
+
+      // 同步放大地圖上的縣市與鄉鎮地名字級
+      if (isMapReady) {
+        if (map.getLayer('county-labels-layer')) {
+          map.setLayoutProperty('county-labels-layer', 'text-size', Math.round(13.5 * scale));
+        }
+        if (map.getLayer('unlocked-town-labels-layer')) {
+          map.setLayoutProperty('unlocked-town-labels-layer', 'text-size', Math.round(12.5 * scale));
+        }
+      }
+    }
+
+    // 畫面中央恆定「目前所在位置」偵測器
+    function updateCenterLocationHUD() {
+      if (!appSettings.showCenterHud || !isMapReady) return;
+      const c = map.getCenter();
+      const matched = findTownByCoord(c.lng, c.lat);
+      const nameEl = $('center-loc-name');
+      const badgeEl = $('center-loc-badge');
+
+      if (!matched) {
+        nameEl.textContent = '臺灣周邊海域';
+        badgeEl.textContent = '全覽視角';
+        badgeEl.classList.remove('unlocked');
+        return;
+      }
+
+      nameEl.textContent = matched.townName;
+      const rec = visitedRecords[matched.townCode];
+      if (rec) {
+        const info = calculateTownLevel(matched.townCode);
+        badgeEl.textContent = `✅ 已探索 Lv.${info.level}`;
+        badgeEl.classList.add('unlocked');
+      } else {
+        badgeEl.textContent = '🌫️ 未探索';
+        badgeEl.classList.remove('unlocked');
       }
     }
 
@@ -929,9 +1063,7 @@
       if (isMobileScreen() && appSettings.autoCollapseMobile) toggleMainPanel(true);
     }
 
-    // ==========================================
     // 全螢幕彩色煙火爆炸動畫 + 縣市完封慶祝橫幅
-    // ==========================================
     function triggerCountyFireworksCelebration(countyName) {
       const banner = $('county-celebrate-banner');
       $('celebrate-title').textContent = `🎉 恭喜你解鎖【${countyName}】！`;
@@ -939,7 +1071,6 @@
       banner.classList.add('show');
       setTimeout(() => banner.classList.remove('show'), 4200);
 
-      // 播放勝利和弦音效
       try {
         const ctx = new (window.AudioContext || window.webkitAudioContext)();
         [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
@@ -956,7 +1087,6 @@
         });
       } catch {}
 
-      // Canvas 煙火粒子系統
       const canvas = $('fireworks-canvas');
       canvas.style.display = 'block';
       const w = canvas.width = window.innerWidth;
@@ -993,7 +1123,7 @@
           const p = particles[i];
           p.x += p.vx;
           p.y += p.vy;
-          p.vy += 0.09; // 重力
+          p.vy += 0.09;
           p.vx *= 0.98;
           p.alpha -= 0.015;
           if (p.alpha <= 0) {
@@ -1083,81 +1213,98 @@
       return ctx.getImageData(0, 0, size, size);
     }
 
-    // 縣市 100% 完封制霸專屬大圖釘圖示（尺寸更大、金黃皇冠外框、支援 Emoji 或自訂圖片）
-    function registerCountyBadgeIcon() {
+    // 需求 #4：為每個 100% 完封的縣市產生專屬大圖釘（上方自訂徽章 + 下方清晰顯示縣市名稱銘牌）
+    function createNamedCountyMasterIcon(countyName, customImgObj = null) {
+      const w = 148, h = 136;
+      const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h });
+      const ctx = canvas.getContext('2d');
+      const cx = w / 2;
+
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 5;
+
+      // 金色大水滴主體
+      ctx.beginPath();
+      ctx.arc(cx, 44, 32, Math.PI * 0.78, Math.PI * 2.22);
+      ctx.lineTo(cx, 102);
+      ctx.closePath();
+      const grad = ctx.createLinearGradient(cx - 32, 12, cx + 32, 96);
+      grad.addColorStop(0, '#fde047');
+      grad.addColorStop(0.5, '#f59e0b');
+      grad.addColorStop(1, '#b45309');
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+
+      ctx.shadowColor = 'transparent';
+
+      // 內圈深藍紫底盤
+      ctx.beginPath();
+      ctx.arc(cx, 44, 23, 0, Math.PI * 2);
+      ctx.fillStyle = '#1e1b4b';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#fef08a';
+      ctx.stroke();
+
+      if (customImgObj) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, 44, 21, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.drawImage(customImgObj, cx - 21, 23, 42, 42);
+        ctx.restore();
+      } else {
+        ctx.font = '28px -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(appSettings.countyBadgeEmoji || '🏆', cx, 46);
+      }
+
+      // 下方縣市名稱高對比銘牌
+      const label = countyName;
+      ctx.font = 'bold 17px -apple-system, "Microsoft JhengHei", sans-serif';
+      const textWidth = ctx.measureText(label).width;
+      const boxW = Math.min(w - 8, Math.max(76, textWidth + 22));
+      const boxH = 26;
+      const boxX = cx - boxW / 2;
+      const boxY = 104;
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.95)';
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(boxX, boxY, boxW, boxH, 13);
+      else ctx.rect(boxX, boxY, boxW, boxH);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#fde047';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, cx, boxY + boxH / 2 + 1);
+
+      return ctx.getImageData(0, 0, w, h);
+    }
+
+    function ensureCountyBadgeRegistered(countyName, customImgObj = null) {
+      const iconId = `county-master-pin-${countyName}`;
+      const imgData = createNamedCountyMasterIcon(countyName, customImgObj);
+      if (map.hasImage(iconId)) map.updateImage(iconId, imgData);
+      else map.addImage(iconId, imgData, { pixelRatio: 2 });
+      return iconId;
+    }
+
+    function loadCustomBadgeImageObj() {
       return new Promise(resolve => {
-        const size = 112;
-        const canvas = Object.assign(document.createElement('canvas'), { width: size, height: size });
-        const ctx = canvas.getContext('2d');
-
-        const drawBasePin = (drawInnerFn) => {
-          ctx.clearRect(0, 0, size, size);
-          ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
-          ctx.shadowBlur = 10;
-          ctx.shadowOffsetY = 5;
-
-          // 大型金色水滴外框
-          ctx.beginPath();
-          ctx.arc(56, 42, 32, Math.PI * 0.78, Math.PI * 2.22);
-          ctx.lineTo(56, 102);
-          ctx.closePath();
-          const grad = ctx.createLinearGradient(24, 10, 88, 95);
-          grad.addColorStop(0, '#fde047');
-          grad.addColorStop(0.5, '#f59e0b');
-          grad.addColorStop(1, '#b45309');
-          ctx.fillStyle = grad;
-          ctx.fill();
-          ctx.lineWidth = 4;
-          ctx.strokeStyle = '#ffffff';
-          ctx.stroke();
-
-          ctx.shadowColor = 'transparent';
-          // 內圈圓盤
-          ctx.beginPath();
-          ctx.arc(56, 42, 23, 0, Math.PI * 2);
-          ctx.fillStyle = '#1e1b4b';
-          ctx.fill();
-          ctx.lineWidth = 2;
-          ctx.strokeStyle = '#fef08a';
-          ctx.stroke();
-
-          drawInnerFn();
-
-          const imgData = ctx.getImageData(0, 0, size, size);
-          if (map.hasImage('county-master-pin')) map.updateImage('county-master-pin', imgData);
-          else map.addImage('county-master-pin', imgData, { pixelRatio: 2 });
-          resolve();
-        };
-
-        if (appSettings.countyBadgeType === 'image' && appSettings.countyBadgeImage) {
-          const img = new Image();
-          img.onload = () => {
-            drawBasePin(() => {
-              ctx.save();
-              ctx.beginPath();
-              ctx.arc(56, 42, 21, 0, Math.PI * 2);
-              ctx.clip();
-              ctx.drawImage(img, 35, 21, 42, 42);
-              ctx.restore();
-            });
-          };
-          img.onerror = () => {
-            drawBasePin(() => {
-              ctx.font = '28px -apple-system, sans-serif';
-              ctx.textAlign = 'center';
-              ctx.textBaseline = 'middle';
-              ctx.fillText(appSettings.countyBadgeEmoji || '🏆', 56, 44);
-            });
-          };
-          img.src = appSettings.countyBadgeImage;
-        } else {
-          drawBasePin(() => {
-            ctx.font = '28px -apple-system, sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(appSettings.countyBadgeEmoji || '🏆', 56, 44);
-          });
-        }
+        if (appSettings.countyBadgeType !== 'image' || !appSettings.countyBadgeImage) return resolve(null);
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = appSettings.countyBadgeImage;
       });
     }
 
@@ -1263,7 +1410,7 @@
     }
 
     // 同步地圖色塊、迷霧狀態、動態地名標籤與縣市制霸大圖釘
-    function syncColorsToMap(newlyCompletedCounty = null) {
+    async function syncColorsToMap(newlyCompletedCounty = null) {
       if (!globalGeoJson || !map.getSource('taiwan-towns')) return;
       globalGeoJson.features.forEach(f => {
         const key = f.properties._uniqueKey;
@@ -1278,24 +1425,39 @@
       map.getSource('taiwan-towns').setData(globalGeoJson);
       applyFogPaintStyle();
       updateStats();
-      updateDynamicMapLabelsAndMasterPins(newlyCompletedCounty);
+      await updateDynamicMapLabelsAndMasterPins(newlyCompletedCounty);
+      updateCenterLocationHUD();
       updateRouteYearOptions();
       renderRouteLines();
       if ($('stats-drawer').classList.contains('open')) renderDrawerContent();
     }
 
-    // Bug #1 徹底修復：明確控制未探索區域透明度（off 時完全透明顯示原底圖）
+    // 問題 #1 & #5 徹底修復：
+    // 1. 關閉迷霧(off)時完全透出底圖原本色彩
+    // 2. 高倍放大(Zoom >= 12.5)檢視街道細節時自動淡化簡化多邊形色塊，避免輪廓與底圖錯位遮擋道路
     function applyFogPaintStyle() {
       if (!map.getLayer('towns-fill')) return;
       const fog = appSettings.fogStyle;
-      let unvisitedOpacity = 0.94;
-      if (fog === 'mist') unvisitedOpacity = 0.52;
-      else if (fog === 'hatch' || fog === 'off') unvisitedOpacity = 0.0;
 
+      if (fog === 'off') {
+        // 關閉迷霧：未造訪區域完全透明 (0)，僅已造訪區域著色（高倍放大時淡化對齊底圖）
+        map.setPaintProperty('towns-fill', 'fill-color', ['get', '_fillColor']);
+        map.setPaintProperty('towns-fill', 'fill-opacity', [
+          'case',
+          ['boolean', ['get', '_isVisited'], false],
+          ['interpolate', ['linear'], ['zoom'], 8, 0.65, 11.5, 0.35, 13.5, 0.08],
+          0.0
+        ]);
+        if (map.getLayer('towns-fog-hatch')) map.setLayoutProperty('towns-fog-hatch', 'visibility', 'none');
+        return;
+      }
+
+      const unvisitedOpacity = fog === 'mist' ? 0.52 : (fog === 'hatch' ? 0.0 : 0.94);
       map.setPaintProperty('towns-fill', 'fill-color', ['get', '_fillColor']);
       map.setPaintProperty('towns-fill', 'fill-opacity', [
-        'case', ['boolean', ['get', '_isVisited'], false],
-        ['interpolate', ['linear'], ['zoom'], 8, 0.72, 13, 0.32],
+        'case',
+        ['boolean', ['get', '_isVisited'], false],
+        ['interpolate', ['linear'], ['zoom'], 8, 0.72, 11.5, 0.38, 13.5, 0.08],
         unvisitedOpacity
       ]);
 
@@ -1309,9 +1471,8 @@
       }
     }
 
-    // 新功能 1 & 2：更新「已解鎖鄉鎮名稱」、「縣市名稱」與「縣市 100% 制霸大圖釘」
-    function updateDynamicMapLabelsAndMasterPins(newlyCompletedCounty = null) {
-      // 1. 已解鎖的鄉鎮中心點標籤
+    // 更新「已解鎖鄉鎮名稱」、「縣市名稱」與「縣市 100% 制霸大圖釘（含縣市名稱）」
+    async function updateDynamicMapLabelsAndMasterPins(newlyCompletedCounty = null) {
       if (map.getSource('unlocked-town-labels-src')) {
         const townLabelFeatures = Object.keys(visitedRecords)
           .map(code => {
@@ -1327,7 +1488,7 @@
         map.getSource('unlocked-town-labels-src').setData({ type: 'FeatureCollection', features: townLabelFeatures });
       }
 
-      // 2. 縣市中心點標籤 + 完封制霸大圖釘
+      const customImgObj = await loadCustomBadgeImageObj();
       const countyLabelFeatures = [];
       const masterPinFeatures = [];
 
@@ -1339,15 +1500,16 @@
           type: 'Feature',
           geometry: { type: 'Point', coordinates: center },
           properties: {
-            label: isMastered ? `🏆 ${county}` : county,
+            label: county,
             isMastered
           }
         });
         if (isMastered) {
+          const iconId = ensureCountyBadgeRegistered(county, customImgObj);
           masterPinFeatures.push({
             type: 'Feature',
             geometry: { type: 'Point', coordinates: center },
-            properties: { county }
+            properties: { county, iconId }
           });
         }
       });
@@ -1359,16 +1521,15 @@
         map.getSource('county-master-pins-src').setData({ type: 'FeatureCollection', features: masterPinFeatures });
       }
 
-      // 若本次解鎖恰好達成某縣市 100% 完封，觸發煙火爆炸與大圖釘天降動畫
       if (newlyCompletedCounty && countyCenters[newlyCompletedCounty]) {
         triggerCountyFireworksCelebration(newlyCompletedCounty);
         const dropEl = document.createElement('div');
         dropEl.className = 'drop-anchor';
         const badgeContent = (appSettings.countyBadgeType === 'image' && appSettings.countyBadgeImage)
-          ? `<img src="${appSettings.countyBadgeImage}" style="width:44px;height:44px;border-radius:50%;border:3px solid #f59e0b;object-fit:cover;" />`
+          ? `<img src="${appSettings.countyBadgeImage}" style="width:46px;height:46px;border-radius:50%;border:3px solid #f59e0b;object-fit:cover;" />`
           : `<span style="font-size:44px;">${appSettings.countyBadgeEmoji || '🏆'}</span>`;
         dropEl.innerHTML = `
-          <div class="shockwave" style="width:64px;height:64px;top:-32px;left:-32px;"></div>
+          <div class="shockwave" style="width:68px;height:68px;top:-34px;left:-34px;"></div>
           <div class="meteor-trail" style="height:180px;"></div>
           <div class="drop-pin" style="left:-24px;width:48px;height:52px;">${badgeContent}</div>
         `;
@@ -1383,7 +1544,6 @@
       const statusEl = $('status-msg');
       updateHatchPattern();
       ensureSpotIconsRegistered();
-      await registerCountyBadgeIcon();
       renderLegendSteps();
       await initStorageAndMigrate();
 
@@ -1395,6 +1555,7 @@
         const allFeatures = Object.keys(topoData.objects).flatMap(k => topojson.feature(topoData, topoData.objects[k]).features || []);
         const uniqueTownSet = new Set();
         const countyMaxArea = {};
+        const countyFeatureGroups = {};
 
         allFeatures.forEach((f, idx) => {
           const props = f.properties || {};
@@ -1408,7 +1569,6 @@
           let centerPt = DEFAULT_VIEW.center;
           try { centerPt = turf.centerOfMass(f).geometry.coordinates; } catch {}
 
-          // 找出每個縣市面積最大的主體鄉鎮中心作為縣市代表座標（避免離島偏移）
           try {
             const area = turf.area(f);
             if (!countyMaxArea[countyName] || area > countyMaxArea[countyName]) {
@@ -1419,6 +1579,9 @@
             if (!countyCenters[countyName]) countyCenters[countyName] = centerPt;
           }
 
+          if (!countyFeatureGroups[countyName]) countyFeatureGroups[countyName] = [];
+          countyFeatureGroups[countyName].push(f);
+
           if (!uniqueTownSet.has(townCode)) {
             uniqueTownSet.add(townCode);
             countyTotals[countyName] = (countyTotals[countyName] || 0) + 1;
@@ -1428,10 +1591,29 @@
           f.properties = { ...props, _uniqueKey: townCode, _fullName: fullName, _isVisited: false, _level: 0, _fillColor: appSettings.fogColor };
         });
 
+        // 需求 #3：建立明顯的縣市外輪廓邊界線圖層，清晰區分不同縣市交界
+        const countyBorderFeatures = [];
+        Object.entries(countyFeatureGroups).forEach(([cName, cFeatures]) => {
+          try {
+            let merged = cFeatures[0];
+            for (let i = 1; i < cFeatures.length; i++) {
+              merged = turf.union(merged, cFeatures[i]) || merged;
+            }
+            if (merged) {
+              merged.properties = { county: cName };
+              countyBorderFeatures.push(merged);
+            }
+          } catch {
+            // 若個別多邊形拓撲異常則回退加入原始多邊形確保不遺漏邊界
+            cFeatures.forEach(cf => countyBorderFeatures.push(cf));
+          }
+        });
+        countyOutlineGeoJson = { type: 'FeatureCollection', features: countyBorderFeatures };
+
         Object.keys(countyTotals).forEach(c => $('county-filter').add(new Option(c, c)));
 
         globalGeoJson = { type: 'FeatureCollection', features: allFeatures };
-        statusEl.textContent = `✅ 全臺 ${uniqueTownSet.size} 區迷霧已就緒，點擊或上傳照片解鎖！`;
+        statusEl.textContent = `✅ 全臺 ${uniqueTownSet.size} 區迷霧已就緒，點擊解鎖版圖！`;
 
         map.addSource('taiwan-towns', { type: 'geojson', data: globalGeoJson });
         map.addLayer({ id: 'towns-fill', type: 'fill', source: 'taiwan-towns', paint: { 'fill-color': ['get', '_fillColor'], 'fill-opacity': 0.94 } });
@@ -1440,29 +1622,54 @@
           filter: ['==', ['get', '_isVisited'], false], layout: { visibility: 'none' },
           paint: { 'fill-pattern': 'fog-hatch-pattern', 'fill-opacity': 0.92 }
         });
-        map.addLayer({ id: 'towns-line', type: 'line', source: 'taiwan-towns', paint: { 'line-color': 'rgba(255,255,255,0.45)', 'line-width': 1 } });
 
-        // 圖層：縮小地圖時顯示「縣市名稱」(Zoom < 9.2)
+        // 鄉鎮細邊界線（低調半透明白線）
+        map.addLayer({
+          id: 'towns-line', type: 'line', source: 'taiwan-towns',
+          paint: { 'line-color': 'rgba(255,255,255,0.32)', 'line-width': 0.8 }
+        });
+
+        // 縣市明顯粗框邊界線（雙層高對比：深色外底框 + 亮金白實線，清晰辨識縣市交界）
+        map.addSource('county-borders-src', { type: 'geojson', data: countyOutlineGeoJson });
+        map.addLayer({
+          id: 'county-borders-casing', type: 'line', source: 'county-borders-src',
+          paint: {
+            'line-color': '#0f172a',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 7, 3.2, 12, 5.5],
+            'line-opacity': 0.85
+          }
+        });
+        map.addLayer({
+          id: 'county-borders-line', type: 'line', source: 'county-borders-src',
+          paint: {
+            'line-color': '#fbbf24',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 7, 1.6, 12, 3.0],
+            'line-opacity': 0.95
+          }
+        });
+
+        // 縮小地圖時顯示「縣市名稱」(Zoom < 9.2，未完封縣市顯示文字，已完封縣市由大圖釘銘牌直接顯示)
         map.addSource('county-labels-src', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
         map.addLayer({
           id: 'county-labels-layer',
           type: 'symbol',
           source: 'county-labels-src',
           maxzoom: 9.2,
+          filter: ['==', ['boolean', ['get', 'isMastered'], false], false],
           layout: {
             'text-field': ['get', 'label'],
-            'text-size': 13,
+            'text-size': Math.round(13.5 * (parseFloat(appSettings.fontScale) || 1)),
             'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
             'text-allow-overlap': true
           },
           paint: {
-            'text-color': ['case', ['boolean', ['get', 'isMastered'], false], '#fde047', '#f8fafc'],
+            'text-color': '#f8fafc',
             'text-halo-color': '#0f172a',
-            'text-halo-width': 1.8
+            'text-halo-width': 2.0
           }
         });
 
-        // 圖層：放大地圖時顯示「已解鎖鄉鎮名稱」(Zoom >= 9.2)
+        // 放大地圖時顯示「已解鎖鄉鎮名稱」(Zoom >= 9.2)
         map.addSource('unlocked-town-labels-src', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
         map.addLayer({
           id: 'unlocked-town-labels-layer',
@@ -1471,18 +1678,18 @@
           minzoom: 9.2,
           layout: {
             'text-field': ['get', 'label'],
-            'text-size': 12.5,
+            'text-size': Math.round(12.5 * (parseFloat(appSettings.fontScale) || 1)),
             'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
             'text-allow-overlap': false
           },
           paint: {
             'text-color': '#ffffff',
             'text-halo-color': '#111827',
-            'text-halo-width': 1.8
+            'text-halo-width': 2.0
           }
         });
 
-        // 圖層：時間軸軌跡連線
+        // 時間軸軌跡連線
         map.addSource('travel-route-src', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
         map.addLayer({
           id: 'travel-route-line', type: 'line', source: 'travel-route-src',
@@ -1501,7 +1708,7 @@
           paint: { 'text-color': '#ffffff' }
         });
 
-        // 圖層：一般景點 WebGL 圖釘
+        // 一般景點 WebGL 圖釘
         map.addSource('spot-pins-source', {
           type: 'geojson',
           data: { type: 'FeatureCollection', features: [] }
@@ -1519,7 +1726,7 @@
           }
         });
 
-        // 圖層：縣市 100% 完封制霸「專屬大圖釘」（全縮放層級常駐顯示）
+        // 縣市 100% 完封制霸「專屬大圖釘」（圖釘上直接顯示縣市名稱）
         map.addSource('county-master-pins-src', {
           type: 'geojson',
           data: { type: 'FeatureCollection', features: [] }
@@ -1529,9 +1736,9 @@
           type: 'symbol',
           source: 'county-master-pins-src',
           layout: {
-            'icon-image': 'county-master-pin',
+            'icon-image': ['get', 'iconId'],
             'icon-anchor': 'bottom',
-            'icon-offset': [0, -8],
+            'icon-offset': [0, 8],
             'icon-allow-overlap': true,
             'icon-ignore-placement': true
           }
@@ -1583,10 +1790,11 @@
 
         isMapReady = true;
         $('hint-zoom-val').textContent = appSettings.pinVisibleZoom;
-        syncColorsToMap();
+        applyAccessibilityAndModuleUI();
+        await syncColorsToMap();
         renderSpotMarkers();
 
-        map.on('click', 'towns-fill', (e) => {
+        map.on('click', 'towns-fill', async (e) => {
           if (replayState.active || !e.features.length) return;
           const hitPins = map.queryRenderedFeatures(e.point, { layers: ['spot-pins-layer'] });
           if (hitPins && hitPins.length > 0) return;
@@ -1600,7 +1808,7 @@
             if (selectedColor === FOG_CLEAR_COLOR) {
               delete visitedRecords[townCode];
               statusEl.textContent = `🌫️ 已重新覆蓋迷霧：${fullName}`;
-              syncColorsToMap();
+              await syncColorsToMap();
             } else {
               const isNew = !visitedRecords[townCode];
               const prevLv = isNew ? 0 : calculateTownLevel(townCode).level;
@@ -1618,7 +1826,7 @@
               else if (info.level > prevLv && !isNowCountyComplete) showRpgToast(`⬆️ 等級提升！【${fullName}】達到 Lv.${info.level}`);
               statusEl.textContent = `🎨 ${fullName}（造訪 ${info.townCount} 次 · Lv.${info.level}）`;
 
-              syncColorsToMap(isNowCountyComplete ? countyName : null);
+              await syncColorsToMap(isNowCountyComplete ? countyName : null);
             }
             saveAllStorage();
             maybeAutoCollapsePanel();
@@ -1651,6 +1859,7 @@
 
         map.on('mouseleave', 'towns-fill', () => { map.getCanvas().style.cursor = ''; tooltip.style.display = 'none'; });
         map.on('zoom', updateMarkerVisibility);
+        map.on('move', updateCenterLocationHUD);
 
       } catch (err) {
         statusEl.className = 'status-msg error';
@@ -2017,7 +2226,7 @@
         resetViewportScroll();
       }
 
-      syncColorsToMap(newlyCompletedCounty);
+      await syncColorsToMap(newlyCompletedCounty);
       renderSpotMarkers();
       statusEl.textContent = `📷 照片匯入完成：成功處理 ${successCount} / ${files.length} 張`;
 
@@ -2313,7 +2522,7 @@
           else if (sameDayMerged) showRpgToast(`📷 已加入同日相簿【${input.name}】（同日不重複計次 · 維持 ${visits} 次）`);
           else if (newTownInfo.level > prevTownLv && !completedCounty) showRpgToast(`⬆️ 區域升級！【${input.townName}】晉升至 Lv.${newTownInfo.level}`);
           else if (!completedCounty) showRpgToast(`📌 已打卡【${input.name}】（累計 ${visits} 次 · 景點 Lv.${spotLv}）`);
-          syncColorsToMap(completedCounty);
+          await syncColorsToMap(completedCounty);
         }
       }
 
@@ -2491,7 +2700,7 @@
           Object.assign(spotRecords[idx], { name, date, visits, note, photos: modalPhotoItems.slice(0, MAX_PHOTOS_PER_SPOT) });
         }
         await saveAllStorage();
-        syncColorsToMap(); renderSpotMarkers(); updateStats();
+        await syncColorsToMap(); renderSpotMarkers(); updateStats();
         $('status-msg').textContent = `✏️ 已更新景點：${name}`;
       } else {
         await recordOrIncrementSpot({ name, date, visits, note, newPhotos: modalPhotoItems, ...pendingSpotData });
@@ -2500,7 +2709,7 @@
       closeModal();
     }
 
-    // 更新 WebGL 原生圖釘 GeoJSON 資料源（零飄移）
+    // 更新 WebGL 原生圖釘 GeoJSON 資料源
     function renderSpotMarkers() {
       if (!map.getSource('spot-pins-source')) return;
       ensureSpotIconsRegistered();
@@ -2537,7 +2746,7 @@
       spot.visitDates = dates;
       showRpgToast(`📍 【${spot.name}】累計 ${spot.visits} 次（景點 Lv.${Math.min(5, Math.ceil(spot.visits / 2))}）`);
       await saveAllStorage();
-      syncColorsToMap(); renderSpotMarkers(); updateStats();
+      await syncColorsToMap(); renderSpotMarkers(); updateStats();
     }
 
     const editSpotById = id => {
@@ -2560,7 +2769,7 @@
       if (activeSpotPopup) activeSpotPopup.remove();
       spotRecords = spotRecords.filter(s => s.id !== spotId);
       await saveAllStorage();
-      syncColorsToMap(); renderSpotMarkers(); updateStats(); renderDrawerContent();
+      await syncColorsToMap(); renderSpotMarkers(); updateStats(); renderDrawerContent();
     }
 
     // --- 預計算縣市攻略率統計 ---
@@ -2678,7 +2887,7 @@
       if (!visitedRecords[code]) return;
       const next = (visitedRecords[code].count || 1) + delta;
       next <= 0 ? delete visitedRecords[code] : (visitedRecords[code].count = next);
-      await saveAllStorage(); syncColorsToMap();
+      await saveAllStorage(); await syncColorsToMap();
     }
 
     // 系統設定、縣市制霸大圖釘自訂與密碼救援
@@ -2720,8 +2929,7 @@
       appSettings.countyBadgeEmoji = emoji;
       refreshBadgePickerUI();
       await saveSettings();
-      await registerCountyBadgeIcon();
-      updateDynamicMapLabelsAndMasterPins();
+      await updateDynamicMapLabelsAndMasterPins();
     }
 
     async function handleCustomBadgeUpload(event) {
@@ -2742,14 +2950,17 @@
         appSettings.countyBadgeImage = canvas.toDataURL('image/jpeg', 0.82);
         refreshBadgePickerUI();
         await saveSettings();
-        await registerCountyBadgeIcon();
-        updateDynamicMapLabelsAndMasterPins();
+        await updateDynamicMapLabelsAndMasterPins();
       };
       img.src = objUrl;
       event.target.value = '';
     }
 
     function openSettingsModal() {
+      $('setting-font-scale').value = String(appSettings.fontScale || 1);
+      $('setting-show-center-hud').checked = appSettings.showCenterHud !== false;
+      $('setting-show-photo-btn').checked = appSettings.showPhotoBtn !== false;
+      $('setting-show-route-bar').checked = appSettings.showRouteBar !== false;
       $('setting-instant-checkin').checked = !!appSettings.instantCheckin;
       $('setting-auto-collapse').checked = !!appSettings.autoCollapseMobile;
       $('setting-fog-style').value = appSettings.fogStyle;
@@ -2769,7 +2980,7 @@
       resetViewportScroll();
     }
 
-    function applySettings() {
+    async function applySettings() {
       const newBasemap = $('setting-basemap').value;
       const newZoom = parseFloat($('setting-pin-zoom').value);
       $('setting-zoom-val').textContent = $('hint-zoom-val').textContent = newZoom;
@@ -2778,6 +2989,10 @@
         map.getSource('nlsc-emap').setTiles([`https://wmts.nlsc.gov.tw/wmts/${newBasemap}/default/GoogleMapsCompatible/{z}/{y}/{x}`]);
       }
       Object.assign(appSettings, {
+        fontScale: parseFloat($('setting-font-scale').value) || 1,
+        showCenterHud: $('setting-show-center-hud').checked,
+        showPhotoBtn: $('setting-show-photo-btn').checked,
+        showRouteBar: $('setting-show-route-bar').checked,
         instantCheckin: $('setting-instant-checkin').checked,
         autoCollapseMobile: $('setting-auto-collapse').checked,
         fogStyle: $('setting-fog-style').value,
@@ -2785,7 +3000,11 @@
         basemap: newBasemap,
         pinVisibleZoom: newZoom
       });
-      saveSettings(); updateGpsButtonUI(); syncColorsToMap(); updateMarkerVisibility();
+      await saveSettings();
+      applyAccessibilityAndModuleUI();
+      updateGpsButtonUI();
+      await syncColorsToMap();
+      updateMarkerVisibility();
     }
 
     async function updateResetPassword() {
@@ -2824,7 +3043,7 @@
       visitedRecords = {};
       spotRecords = [];
       await saveAllStorage();
-      syncColorsToMap();
+      await syncColorsToMap();
       renderSpotMarkers();
       closeSettingsModal();
       $('status-msg').textContent = '🌫️ 已重新封印全臺迷霧並清空所有紀錄';
@@ -2840,8 +3059,8 @@
       map.flyTo({ center: [lng, lat], zoom: 14.5, duration: 1000 });
     };
     const filterByCounty = c => { $('county-filter').value = c; switchTab('towns'); };
-    const changeTownColor = async (code, color) => { if (visitedRecords[code]) { visitedRecords[code].color = color; await saveAllStorage(); syncColorsToMap(); } };
-    const removeTown = async code => { delete visitedRecords[code]; await saveAllStorage(); syncColorsToMap(); };
+    const changeTownColor = async (code, color) => { if (visitedRecords[code]) { visitedRecords[code].color = color; await saveAllStorage(); await syncColorsToMap(); } };
+    const removeTown = async code => { delete visitedRecords[code]; await saveAllStorage(); await syncColorsToMap(); };
 
     document.querySelectorAll('.color-btn').forEach(btn => btn.addEventListener('click', () => {
       document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
@@ -2875,7 +3094,7 @@
         return { ...rest, photos: normalizeSpotPhotos(s) };
       });
 
-      const backup = { version: '9.0', exportedAt: new Date().toISOString(), settings: appSettings, towns: visitedRecords, spots: serializedSpots };
+      const backup = { version: '10.0', exportedAt: new Date().toISOString(), settings: appSettings, towns: visitedRecords, spots: serializedSpots };
       const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = Object.assign(document.createElement('a'), { href: url, download: `台灣RPG足跡備份_${getLocalDateStr()}.json` });
@@ -2902,14 +3121,14 @@
             if (parsed.settings) {
               Object.assign(appSettings, parsed.settings);
               await saveSettings();
+              applyAccessibilityAndModuleUI();
               updateGpsButtonUI();
-              await registerCountyBadgeIcon();
             }
           } else {
             visitedRecords = parsed;
           }
           await saveAllStorage();
-          syncColorsToMap();
+          await syncColorsToMap();
           renderSpotMarkers();
           alert('✅ 備份檔案還原成功！');
         } catch { alert('❌ 匯入失敗：檔案格式不正確'); }
