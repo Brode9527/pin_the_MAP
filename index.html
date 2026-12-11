@@ -3,7 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>臺灣旅遊足跡地圖 - 3D 時光空降回顧版</title>
+  <title>臺灣旅遊足跡地圖 - 3D 時光空降完整版</title>
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="臺灣足跡" />
+  <link rel="apple-touch-icon" href="https://em-content.zobj.net/source/apple/391/world-map_1f5fa-fe0f.png" />
+
   <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.1.2/dist/maplibre-gl.js"></script>
   <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.1.2/dist/maplibre-gl.css" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
@@ -12,7 +18,7 @@
   <script src="https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js"></script>
   <style>
     :root {
-      --bg-glass: rgba(255, 255, 255, 0.96);
+      --bg-glass: rgba(255, 255, 255, 0.97);
       --border-light: #e5e7eb;
       --border-mid: #d1d5db;
       --primary: #2563eb;
@@ -43,7 +49,7 @@
     }
     .panel {
       position: absolute; top: max(16px, env(safe-area-inset-top)); left: 16px; z-index: 10; width: 334px; max-width: calc(100vw - 32px);
-      background: var(--bg-glass); backdrop-filter: blur(8px); padding: 14px; border-radius: 12px;
+      background: var(--bg-glass); padding: 14px; border-radius: 12px;
       box-shadow: 0 4px 18px rgba(0,0,0,0.22); transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s;
     }
     .panel.collapsed { transform: translateX(calc(-100% - 30px)); opacity: 0; pointer-events: none; }
@@ -119,7 +125,7 @@
     /* 右側抽屜 */
     .drawer {
       position: absolute; top: max(16px, env(safe-area-inset-top)); right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); z-index: 30;
-      width: 380px; max-width: calc(100vw - 32px); background: rgba(255,255,255,0.98); backdrop-filter: blur(10px);
+      width: 380px; max-width: calc(100vw - 32px); background: rgba(255,255,255,0.99);
       border-radius: 14px; box-shadow: 0 8px 30px rgba(0,0,0,0.22); display: flex; flex-direction: column; overflow: hidden;
       transform: translateX(calc(100% + 40px)); visibility: hidden; transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.3s;
     }
@@ -205,9 +211,7 @@
     .btn-save { background: var(--primary); color: #fff; }
     .btn-danger-solid { background: var(--danger); color: #fff; padding: 6px 12px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 12px; }
 
-    /* 地圖標記與燈箱 */
-    .spot-marker { font-size: 24px; cursor: pointer; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.45)); user-select: none; position: relative; }
-    .spot-lv-tag { position: absolute; bottom: -4px; right: -6px; background: var(--text-main); color: #fbbf24; font-size: 9px; font-weight: bold; padding: 0 3px; border-radius: 4px; border: 1px solid #f59e0b; }
+    /* 輔助提示與燈箱 */
     .gps-pulse { width: 16px; height: 16px; background: var(--primary); border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 6px rgba(37,99,235,0.35); }
     .zoom-hint { position: absolute; bottom: max(24px, env(safe-area-inset-bottom)); left: 16px; z-index: 10; background: rgba(17,24,39,0.8); color: #fff; padding: 6px 12px; border-radius: 20px; font-size: 12px; pointer-events: none; }
     .empty-state { text-align: center; color: #9ca3af; font-size: 13px; padding: 32px 12px; }
@@ -215,7 +219,7 @@
     .batch-item { font-size: 12px; padding: 6px 8px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
     .batch-item:last-child { border-bottom: none; }
 
-    .lightbox-nav { position: fixed; bottom: 28px; display: flex; gap: 14px; align-items: center; background: rgba(15,23,42,0.85); color: #fff; padding: 8px 16px; border-radius: 24px; font-size: 13px; }
+    .lightbox-nav { position: fixed; bottom: max(28px, env(safe-area-inset-bottom)); display: flex; gap: 14px; align-items: center; background: rgba(15,23,42,0.85); color: #fff; padding: 8px 16px; border-radius: 24px; font-size: 13px; }
     .lightbox-nav button { background: #334155; color: #fff; border: none; padding: 4px 12px; border-radius: 14px; cursor: pointer; font-weight: bold; }
 
     /* === 3D 時光空降回顧模式專屬樣式 === */
@@ -228,8 +232,7 @@
 
     .replay-hud {
       position: fixed; top: max(16px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 40;
-      background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(12px);
-      border: 1px solid rgba(245, 158, 11, 0.5); border-radius: 16px;
+      background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(245, 158, 11, 0.5); border-radius: 16px;
       padding: 11px 18px; color: #f8fafc; box-shadow: 0 12px 32px rgba(0,0,0,0.55);
       display: none; align-items: center; gap: 14px; min-width: 300px; max-width: 94vw;
     }
@@ -241,8 +244,7 @@
 
     .replay-controls {
       position: fixed; bottom: max(22px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 40;
-      background: rgba(15, 23, 42, 0.92); backdrop-filter: blur(12px);
-      border: 1px solid rgba(255,255,255,0.18); border-radius: 30px;
+      background: rgba(15, 23, 42, 0.94); border: 1px solid rgba(255,255,255,0.18); border-radius: 30px;
       padding: 7px 12px; display: none; align-items: center; gap: 6px;
       box-shadow: 0 10px 25px rgba(0,0,0,0.5); max-width: 96vw; overflow-x: auto;
     }
@@ -519,7 +521,7 @@
       </div>
 
       <div class="form-group">
-        <label>景點 / 地標名稱 *（同景點重複打卡將累計次數並跳階）</label>
+        <label>景點 / 地標名稱 *（同日同景點不重複計次，不同日重複打卡將累計並跳階）</label>
         <input type="text" id="spot-name" placeholder="請輸入景點或地標名稱..." />
       </div>
       <div style="display:flex; gap:8px;">
@@ -778,7 +780,7 @@
     let visitedRecords = {}, spotRecords = [];
     let selectedColor = '#ef4444', currentMode = 'paint', activeTab = 'towns';
     let globalGeoJson = null, townMetaMap = {}, countyTotals = {}, countyStatsCache = [];
-    let spotMarkers = [], gpsMarker = null, searchMarker = null;
+    let gpsMarker = null, searchMarker = null, activeSpotPopup = null;
     let pendingSpotData = null, editingSpotId = null, modalPhotoItems = [], detectedPhotoExif = null;
     let lastGeoResults = [], isMapReady = false, isProcessingPhotos = false;
     let lightboxPhotos = [], lightboxIndex = 0;
@@ -928,6 +930,69 @@
       map.hasImage('fog-hatch-pattern') ? map.updateImage('fog-hatch-pattern', imgData) : map.addImage('fog-hatch-pattern', imgData);
     }
 
+    // 動態繪製 WebGL 原生圖釘圖示（GPU 直接渲染，解決 iOS Safari 縮放飄移與圖示消失）
+    function createPinIconImage(isPhoto, level) {
+      const size = 64, canvas = Object.assign(document.createElement('canvas'), { width: size, height: size });
+      const ctx = canvas.getContext('2d');
+
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+      ctx.shadowBlur = 6;
+      ctx.shadowOffsetY = 3;
+
+      ctx.beginPath();
+      ctx.arc(32, 24, 17, Math.PI * 0.8, Math.PI * 2.2);
+      ctx.lineTo(32, 54);
+      ctx.closePath();
+      ctx.fillStyle = isPhoto ? '#059669' : '#2563eb';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+
+      ctx.shadowColor = 'transparent';
+
+      ctx.beginPath();
+      ctx.arc(32, 24, 7, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+
+      if (isPhoto) {
+        ctx.beginPath();
+        ctx.arc(32, 24, 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#059669';
+        ctx.fill();
+      }
+
+      const tagText = `Lv.${level}`;
+      ctx.fillStyle = '#111827';
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(33, 38, 28, 16, 4);
+      else ctx.rect(33, 38, 28, 16);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = 'bold 10px -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(tagText, 47, 46.5);
+
+      return ctx.getImageData(0, 0, size, size);
+    }
+
+    function ensureSpotIconsRegistered() {
+      [false, true].forEach(isPhoto => {
+        for (let lv = 1; lv <= 5; lv++) {
+          const iconId = `spot-icon-${isPhoto ? 'photo' : 'pin'}-lv${lv}`;
+          if (!map.hasImage(iconId)) {
+            map.addImage(iconId, createPinIconImage(isPhoto, lv), { pixelRatio: 2 });
+          }
+        }
+      });
+    }
+
     const map = new maplibregl.Map({
       container: 'map', maxZoom: 18, ...DEFAULT_VIEW,
       style: {
@@ -1059,6 +1124,7 @@
     map.on('load', async () => {
       const statusEl = $('status-msg');
       updateHatchPattern();
+      ensureSpotIconsRegistered();
       renderLegendSteps();
       await initStorageAndMigrate();
 
@@ -1122,6 +1188,68 @@
           paint: { 'text-color': '#ffffff' }
         });
 
+        // WebGL 原生景點圖釘圖層（解決 iOS Safari 縮放飄移與圖示消失）
+        map.addSource('spot-pins-source', {
+          type: 'geojson',
+          data: { type: 'FeatureCollection', features: [] }
+        });
+        map.addLayer({
+          id: 'spot-pins-layer',
+          type: 'symbol',
+          source: 'spot-pins-source',
+          minzoom: appSettings.pinVisibleZoom,
+          layout: {
+            'icon-image': ['get', 'iconId'],
+            'icon-anchor': 'bottom',
+            'icon-allow-overlap': true,
+            'icon-ignore-placement': true
+          }
+        });
+
+        map.on('click', 'spot-pins-layer', (e) => {
+          if (replayState.active || !e.features.length) return;
+          e.originalEvent.stopPropagation();
+          const p = e.features[0].properties;
+          const coords = e.features[0].geometry.coordinates.slice();
+          const spot = spotRecords.find(s => s.id === p.id);
+          if (!spot) return;
+
+          const visits = spot.visits || 1;
+          const spotLv = Math.min(5, Math.ceil(visits / 2));
+          const photos = normalizeSpotPhotos(spot);
+          const coverUrl = photos.length ? getPhotoUrl(photos[0]) : '';
+
+          if (activeSpotPopup) activeSpotPopup.remove();
+          activeSpotPopup = new maplibregl.Popup({ offset: 26 })
+            .setLngLat(coords)
+            .setHTML(`
+              <div style="min-width:195px; max-width:240px; font-family:sans-serif;">
+                <div style="font-weight:bold; font-size:14px; color:#111827; margin-bottom:2px;">
+                  ${escHtml(spot.name)} <span style="background:#fef3c7; color:#b45309; font-size:10px; padding:1px 5px; border-radius:8px;">Lv.${spotLv} · ${visits}次</span>
+                </div>
+                <div style="font-size:11px; color:#2563eb; margin-bottom:4px;">${escHtml(spot.townName)} · ${escHtml(spot.date)}</div>
+                ${coverUrl ? `
+                  <div style="position:relative; margin-bottom:6px;">
+                    <img src="${coverUrl}" onclick="openSpotLightbox('${spot.id}', 0)" style="width:100%; max-height:110px; object-fit:cover; border-radius:6px; cursor:pointer; display:block;" title="點擊放大瀏覽相簿" />
+                    ${photos.length > 1 ? `<span style="position:absolute; bottom:5px; right:5px; background:rgba(0,0,0,0.72); color:#fff; font-size:10px; padding:1px 6px; border-radius:10px;">📷 ${photos.length} 張</span>` : ''}
+                  </div>` : ''}
+                ${spot.note ? `<div style="font-size:12px; color:#4b5563; margin-bottom:8px; white-space:pre-wrap;">${escHtml(spot.note)}</div>` : ''}
+                <div style="display:flex; gap:6px;">
+                  <button onclick="quickAddSpotVisit('${spot.id}')" style="background:#fef3c7; color:#b45309; border:none; padding:4px 8px; border-radius:4px; font-size:11px; cursor:pointer; font-weight:bold;">+1次</button>
+                  <button onclick="editSpotById('${spot.id}')" style="background:#eff6ff; color:#2563eb; border:none; padding:4px 8px; border-radius:4px; font-size:11px; cursor:pointer; font-weight:bold;">編輯/補圖</button>
+                  <button onclick="deleteSpot('${spot.id}')" style="background:#fee2e2; color:#dc2626; border:none; padding:4px 8px; border-radius:4px; font-size:11px; cursor:pointer; font-weight:bold;">刪除</button>
+                </div>
+              </div>`)
+            .addTo(map);
+        });
+
+        map.on('mouseenter', 'spot-pins-layer', () => {
+          if (!replayState.active) map.getCanvas().style.cursor = 'pointer';
+        });
+        map.on('mouseleave', 'spot-pins-layer', () => {
+          map.getCanvas().style.cursor = currentMode === 'pin' ? 'crosshair' : 'pointer';
+        });
+
         isMapReady = true;
         $('hint-zoom-val').textContent = appSettings.pinVisibleZoom;
         syncColorsToMap();
@@ -1129,6 +1257,9 @@
 
         map.on('click', 'towns-fill', (e) => {
           if (replayState.active || !e.features.length) return;
+          const hitPins = map.queryRenderedFeatures(e.point, { layers: ['spot-pins-layer'] });
+          if (hitPins && hitPins.length > 0) return;
+
           const props = e.features[0].properties;
           const townCode = props._uniqueKey;
           const fullName = props._fullName || `區域 #${townCode}`;
@@ -1293,17 +1424,19 @@
       replayState.sound = $('replay-enable-sound').checked;
 
       closeReplaySetupModal();
+      if (activeSpotPopup) activeSpotPopup.remove();
       $('stats-drawer').classList.remove('open');
       $('main-panel').classList.add('collapsed');
       $('expand-panel-btn').style.display = 'none';
       $('zoom-hint').style.display = 'none';
 
-      // 暫時隱藏日常靜態圖釘，改由空降圖釘接手演出
-      spotMarkers.forEach(m => m.getElement().style.display = 'none');
+      // 暫時隱藏日常靜態 WebGL 圖釘圖層，改由空降圖釘接手演出
+      if (map.getLayer('spot-pins-layer')) {
+        map.setLayoutProperty('spot-pins-layer', 'visibility', 'none');
+      }
       clearReplayMarkers();
       setRouteGeoJson([]);
 
-      // 顯示電影 HUD 與控制列
       $('replay-hud').style.display = 'flex';
       $('replay-controls').style.display = 'flex';
       $('btn-replay-play').textContent = '⏸ 暫停';
@@ -1315,7 +1448,6 @@
       soundBtn.textContent = replayState.sound ? '🔊 音效' : '🔇 音效';
       soundBtn.classList.toggle('active', replayState.sound);
 
-      // 視角回到臺灣置中並傾斜為類 3D 沙盤
       map.easeTo({ ...REPLAY_VIEW, duration: 950 });
       clearTimeout(replayState.timer);
       replayState.timer = setTimeout(dropNextReplayPin, 800);
@@ -1362,7 +1494,6 @@
       replayState.idx++;
       setRouteGeoJson(replayState.queue.slice(0, replayState.idx));
 
-      // 依據景點總數自動微調降落節奏，若數量多則更像密集暴雨
       const baseGap = replayState.queue.length > 35 ? 240 : 420;
       replayState.timer = setTimeout(dropNextReplayPin, Math.round(baseGap / replayState.speed));
     }
@@ -1416,7 +1547,9 @@
       $('main-panel').classList.remove('collapsed');
       $('expand-panel-btn').style.display = 'none';
 
-      // 恢復日常 2D 視角、圖釘與軌跡設定
+      if (map.getLayer('spot-pins-layer')) {
+        map.setLayoutProperty('spot-pins-layer', 'visibility', 'visible');
+      }
       map.easeTo({ ...DEFAULT_VIEW, duration: 850 });
       updateMarkerVisibility();
       renderRouteLines();
@@ -1428,7 +1561,7 @@
       if (window.exifr) {
         try {
           const gps = await exifr.gps(file);
-          if (gps && typeof gps.latitude === 'number' && typeof gps.longitude === 'number') {
+          if (gps && typeof gps.latitude === 'number' && typeof gps.longitude === 'number' && !isNaN(gps.latitude) && !isNaN(gps.longitude)) {
             lat = gps.latitude; lng = gps.longitude;
           }
           const meta = await exifr.parse(file, ['DateTimeOriginal', 'CreateDate', 'ModifyDate']);
@@ -1472,7 +1605,7 @@
       });
     }
 
-    // --- 批次照片轉打卡 ---
+    // --- 批次照片轉打卡（支援同日不重複計次 + 多圖相簿自動合併） ---
     async function handleBatchPhotoCheckin(event) {
       if (isProcessingPhotos) return;
       const files = Array.from(event.target.files || []);
@@ -1509,20 +1642,22 @@
               poiCache.set(cacheKey, pois);
             }
             const spotName = (pois.length && pois[0].dist <= 250) ? pois[0].name : `${townName} 照片足跡`;
+            const targetDate = exif.dateStr || getLocalDateStr();
 
-            const saved = await recordOrIncrementSpot({
-              name: spotName, date: exif.dateStr || getLocalDateStr(), visits: 1,
+            const res = await recordOrIncrementSpot({
+              name: spotName, date: targetDate, visits: 1,
               note: `📷 照片自動打卡（${file.name}）`, newPhotos: [photoBlob],
               lng: exif.lng, lat: exif.lat, townCode, townName
             }, true);
 
-            if (!saved) {
+            if (!res.saved) {
               reportItems.push({ file: file.name, status: '⚠️ 儲存寫入失敗，停止匯入', ok: false });
               break;
             }
             successCount++;
             lastCoord = [exif.lng, exif.lat];
-            reportItems.push({ file: file.name, status: `✅ ${townName} · ${spotName} (${exif.dateStr || '今日'})`, ok: true });
+            const dedupTag = res.sameDayMerged ? '（同日合併相簿，不重複計次）' : '';
+            reportItems.push({ file: file.name, status: `✅ ${townName} · ${spotName} (${targetDate})${dedupTag}`, ok: true });
           } else {
             reportItems.push({ file: file.name, status: '⚠️ 無 GPS 定位資訊（LINE 轉傳或相機未開定位）', ok: false });
             if (!fallbackPhoto) fallbackPhoto = { blob: photoBlob, dateStr: exif.dateStr };
@@ -1536,7 +1671,7 @@
 
       syncColorsToMap();
       renderSpotMarkers();
-      statusEl.textContent = `📷 照片匯入完成：成功自動打卡 ${successCount} / ${files.length} 張`;
+      statusEl.textContent = `📷 照片匯入完成：成功處理 ${successCount} / ${files.length} 張`;
 
       if (lastCoord) map.flyTo({ center: lastCoord, zoom: 13.5, duration: 1200 });
 
@@ -1548,10 +1683,10 @@
         return;
       }
 
-      $('batch-summary-subtitle').textContent = `成功自動轉換 ${successCount} 筆足跡，略過 ${files.length - successCount} 筆無 GPS 照片`;
+      $('batch-summary-subtitle').textContent = `成功處理 ${successCount} 筆足跡，略過 ${files.length - successCount} 筆無 GPS 照片`;
       $('batch-summary-list').innerHTML = reportItems.map(it => `
         <div class="batch-item">
-          <span style="font-weight:bold; color:#1f2937; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:135px;" title="${escHtml(it.file)}">${escHtml(it.file)}</span>
+          <span style="font-weight:bold; color:#1f2937; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:130px;" title="${escHtml(it.file)}">${escHtml(it.file)}</span>
           <span style="color:${it.ok ? '#059669' : '#d97706'}; font-size:11px; text-align:right;">${escHtml(it.status)}</span>
         </div>
       `).join('');
@@ -1758,29 +1893,51 @@
       }, { enableHighAccuracy: true, timeout: 10000 });
     }
 
+    // 核心打卡寫入（支援同日同景點不重複計次 + 多圖相簿合併）
     async function recordOrIncrementSpot(input, silent = false) {
       const isNewTown = input.townCode && !visitedRecords[input.townCode];
       const prevTownLv = (!isNewTown && input.townCode) ? calculateTownLevel(input.townCode).level : 0;
 
       const idx = spotRecords.findIndex(s => s.townCode === input.townCode && s.name === input.name);
       let visits = input.visits || 1;
+      let sameDayMerged = false;
       const incomingPhotos = (input.newPhotos || []).filter(Boolean);
 
       if (idx !== -1) {
-        visits = (spotRecords[idx].visits || 1) + visits;
-        const mergedPhotos = [...normalizeSpotPhotos(spotRecords[idx]), ...incomingPhotos].slice(-MAX_PHOTOS_PER_SPOT);
+        const existingSpot = spotRecords[idx];
+        const recordedDates = Array.isArray(existingSpot.visitDates)
+          ? [...existingSpot.visitDates]
+          : (existingSpot.date ? [existingSpot.date] : []);
+
+        if (input.date && recordedDates.includes(input.date)) {
+          sameDayMerged = true;
+          visits = existingSpot.visits || 1;
+        } else {
+          if (input.date) recordedDates.push(input.date);
+          visits = (existingSpot.visits || 1) + visits;
+        }
+
+        const mergedPhotos = [...normalizeSpotPhotos(existingSpot), ...incomingPhotos].slice(-MAX_PHOTOS_PER_SPOT);
         Object.assign(spotRecords[idx], {
           visits,
-          date: input.date,
-          note: input.note || spotRecords[idx].note,
+          visitDates: recordedDates,
+          date: input.date || existingSpot.date,
+          note: input.note || existingSpot.note,
           photos: mergedPhotos
         });
       } else {
         spotRecords.push({
           id: 'spot_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-          name: input.name, date: input.date, visits, note: input.note,
+          name: input.name,
+          date: input.date,
+          visitDates: input.date ? [input.date] : [],
+          visits,
+          note: input.note,
           photos: incomingPhotos.slice(0, MAX_PHOTOS_PER_SPOT),
-          lng: input.lng, lat: input.lat, townCode: input.townCode, townName: input.townName
+          lng: Number(input.lng),
+          lat: Number(input.lat),
+          townCode: input.townCode,
+          townName: input.townName
         });
       }
 
@@ -1798,6 +1955,7 @@
           const newTownInfo = calculateTownLevel(input.townCode);
           const spotLv = Math.min(5, Math.ceil(visits / 2));
           if (isNewTown) showRpgToast(`⚔️ 解鎖新區域【${input.townName}】並標記「${input.name}」(Lv.${spotLv})`);
+          else if (sameDayMerged) showRpgToast(`📷 已加入同日相簿【${input.name}】（同日不重複計次 · 維持 ${visits} 次）`);
           else if (newTownInfo.level > prevTownLv) showRpgToast(`⬆️ 區域升級！【${input.townName}】晉升至 Lv.${newTownInfo.level}`);
           else showRpgToast(`📌 已打卡【${input.name}】（累計 ${visits} 次 · 景點 Lv.${spotLv}）`);
           syncColorsToMap();
@@ -1810,10 +1968,12 @@
         updateStats();
         updateRouteYearOptions();
         renderRouteLines();
-        $('status-msg').textContent = `📌 已記錄：${input.name}（造訪 ${visits} 次）`;
+        $('status-msg').textContent = sameDayMerged
+          ? `📷 已合併同日相簿：${input.name}（維持 ${visits} 次）`
+          : `📌 已記錄：${input.name}（造訪 ${visits} 次）`;
         if ($('stats-drawer').classList.contains('open')) renderDrawerContent();
       }
-      return saved;
+      return { saved, sameDayMerged };
     }
 
     // --- 彈窗多張照片上傳與預覽管理 ---
@@ -1989,67 +2149,64 @@
       closeModal();
     }
 
+    // 更新 WebGL 原生圖釘 GeoJSON 資料源（零飄移）
     function renderSpotMarkers() {
-      spotMarkers.forEach(m => m.remove());
-      spotMarkers = spotRecords.map(spot => {
-        const visits = spot.visits || 1;
-        const spotLv = Math.min(5, Math.ceil(visits / 2));
-        const photos = normalizeSpotPhotos(spot);
-        const coverUrl = photos.length ? getPhotoUrl(photos[0]) : '';
+      if (!map.getSource('spot-pins-source')) return;
+      ensureSpotIconsRegistered();
 
-        const el = Object.assign(document.createElement('div'), {
-          className: 'spot-marker',
-          innerHTML: `${photos.length ? '📸' : '📍'}<span class="spot-lv-tag">Lv.${spotLv}</span>`
+      const features = spotRecords
+        .filter(s => !isNaN(Number(s.lng)) && !isNaN(Number(s.lat)))
+        .map(spot => {
+          const visits = spot.visits || 1;
+          const spotLv = Math.min(5, Math.ceil(visits / 2));
+          const isPhoto = normalizeSpotPhotos(spot).length > 0;
+          return {
+            type: 'Feature',
+            geometry: { type: 'Point', coordinates: [Number(spot.lng), Number(spot.lat)] },
+            properties: {
+              id: spot.id,
+              name: spot.name,
+              iconId: `spot-icon-${isPhoto ? 'photo' : 'pin'}-lv${spotLv}`
+            }
+          };
         });
 
-        const popupHtml = `
-          <div style="min-width:195px; max-width:240px; font-family:sans-serif;">
-            <div style="font-weight:bold; font-size:14px; color:#111827; margin-bottom:2px;">
-              ${escHtml(spot.name)} <span style="background:#fef3c7; color:#b45309; font-size:10px; padding:1px 5px; border-radius:8px;">Lv.${spotLv} · ${visits}次</span>
-            </div>
-            <div style="font-size:11px; color:#2563eb; margin-bottom:4px;">${escHtml(spot.townName)} · ${escHtml(spot.date)}</div>
-            ${coverUrl ? `
-              <div style="position:relative; margin-bottom:6px;">
-                <img src="${coverUrl}" onclick="openSpotLightbox('${spot.id}', 0)" style="width:100%; max-height:110px; object-fit:cover; border-radius:6px; cursor:pointer; display:block;" title="點擊放大瀏覽相簿" />
-                ${photos.length > 1 ? `<span style="position:absolute; bottom:5px; right:5px; background:rgba(0,0,0,0.72); color:#fff; font-size:10px; padding:1px 6px; border-radius:10px;">📷 ${photos.length} 張</span>` : ''}
-              </div>` : ''}
-            ${spot.note ? `<div style="font-size:12px; color:#4b5563; margin-bottom:8px; white-space:pre-wrap;">${escHtml(spot.note)}</div>` : ''}
-            <div style="display:flex; gap:6px;">
-              <button onclick="quickAddSpotVisit('${spot.id}')" style="background:#fef3c7; color:#b45309; border:none; padding:4px 8px; border-radius:4px; font-size:11px; cursor:pointer; font-weight:bold;">+1次</button>
-              <button onclick="editSpotById('${spot.id}')" style="background:#eff6ff; color:#2563eb; border:none; padding:4px 8px; border-radius:4px; font-size:11px; cursor:pointer; font-weight:bold;">編輯/補圖</button>
-              <button onclick="deleteSpot('${spot.id}')" style="background:#fee2e2; color:#dc2626; border:none; padding:4px 8px; border-radius:4px; font-size:11px; cursor:pointer; font-weight:bold;">刪除</button>
-            </div>
-          </div>`;
-
-        return new maplibregl.Marker({ element: el, anchor: 'bottom' })
-          .setLngLat([spot.lng, spot.lat])
-          .setPopup(new maplibregl.Popup({ offset: 18 }).setHTML(popupHtml))
-          .addTo(map);
-      });
+      map.getSource('spot-pins-source').setData({ type: 'FeatureCollection', features });
       updateMarkerVisibility();
     }
 
     async function quickAddSpotVisit(spotId) {
       const spot = spotRecords.find(s => s.id === spotId);
       if (!spot) return;
+      const today = getLocalDateStr();
+      const dates = Array.isArray(spot.visitDates) ? [...spot.visitDates] : [];
+      if (!dates.includes(today)) dates.push(today);
       spot.visits = (spot.visits || 1) + 1;
-      spot.date = getLocalDateStr();
+      spot.date = today;
+      spot.visitDates = dates;
       showRpgToast(`📍 【${spot.name}】累計 ${spot.visits} 次（景點 Lv.${Math.min(5, Math.ceil(spot.visits / 2))}）`);
       await saveAllStorage();
       syncColorsToMap(); renderSpotMarkers(); updateStats();
     }
 
-    const editSpotById = id => { const s = spotRecords.find(x => x.id === id); if (s) openSpotModal(null, s); };
+    const editSpotById = id => {
+      if (activeSpotPopup) activeSpotPopup.remove();
+      const s = spotRecords.find(x => x.id === id);
+      if (s) openSpotModal(null, s);
+    };
 
     function updateMarkerVisibility() {
       if (replayState.active) return;
       const show = map.getZoom() >= appSettings.pinVisibleZoom;
-      spotMarkers.forEach(m => m.getElement().style.display = show ? 'block' : 'none');
+      if (map.getLayer('spot-pins-layer')) {
+        map.setLayerZoomRange('spot-pins-layer', appSettings.pinVisibleZoom, 24);
+      }
       $('zoom-hint').style.display = (spotRecords.length > 0 && !show) ? 'block' : 'none';
     }
 
     async function deleteSpot(spotId) {
       if (!confirm('確定要刪除這筆景點紀錄嗎？')) return;
+      if (activeSpotPopup) activeSpotPopup.remove();
       const target = spotRecords.find(s => s.id === spotId);
       if (target) revokeSpotPhotoUrls(target);
       spotRecords = spotRecords.filter(s => s.id !== spotId);
@@ -2267,6 +2424,7 @@
       if ($('reset-pwd-input').value !== appSettings.resetPassword) return alert('❌ 密碼錯誤！');
       if (!confirm('密碼驗證通過！確定要重新覆蓋全臺迷霧並清空所有紀錄與照片快取嗎？')) return;
       clearBlobUrlCache();
+      if (activeSpotPopup) activeSpotPopup.remove();
       visitedRecords = {};
       spotRecords = [];
       await saveAllStorage();
@@ -2322,7 +2480,7 @@
         return { ...rest, photos: photos.filter(Boolean) };
       }));
 
-      const backup = { version: '7.0', exportedAt: new Date().toISOString(), settings: appSettings, towns: visitedRecords, spots: serializedSpots };
+      const backup = { version: '8.0', exportedAt: new Date().toISOString(), settings: appSettings, towns: visitedRecords, spots: serializedSpots };
       const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = Object.assign(document.createElement('a'), { href: url, download: `台灣RPG足跡備份_${getLocalDateStr()}.json` });
